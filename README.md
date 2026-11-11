@@ -1,4 +1,5 @@
 This is a simple vectorial drawing app written in C++/QT
+Compiled and built on MacOS 27.2.1 with C++17
 It allows the following operations:
 
 1. Draw a Line, Rectangle, Circle, Arc, Polygon and Text

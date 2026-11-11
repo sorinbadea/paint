@@ -2,6 +2,7 @@
 // 2. CONCRETE SHAPES (Line & Circle)
 // -------------------------------------------------------------
 #include "shapes.h"
+#include "helper.h"
 #include <QToolTip>
 #include <algorithm>
 
@@ -22,16 +23,18 @@ void Shape::toolHint(const QPoint &point, const QString& explanation) {
 
 // ========================== LINE SHAPE ==========================
 LineShape::LineShape(const QLineF &line, const QPen &pen, const QBrush& brush)
-    : Shape(pen, brush), m_line(line) {}
+    : Shape(pen, brush), m_line(line) {
+        m_pen.setJoinStyle(Qt::MiterJoin); // for sharp corners
+        m_pen.setMiterLimit(10);
+    }
 
 void LineShape::draw(QPainter &painter) const {
     painter.save();
     painter.setPen(m_pen);
-    painter.drawLine(m_line);
-    // draw base point and line tip
-    if (m_endpoint.endPoint.has_value()) {
-        drawArrowEndpoints(painter);
-    }
+    if (!m_endpoint.endPoint.has_value())
+        painter.drawLine(m_line);
+    else
+        drawArrowWidhEndPoint(painter);
     if (m_endpoint.basePoint.has_value()) {
         drawBaseEndpoints(painter);
     }
@@ -56,7 +59,7 @@ void LineShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const
     painter.drawLine(m_line);
     // draw base point and line tip
     if (m_endpoint.endPoint.has_value()) {
-        drawArrowEndpoints(painter);
+        drawArrowWidhEndPoint(painter);
     }
     if (m_endpoint.basePoint.has_value()) {
         drawBaseEndpoints(painter);
@@ -87,14 +90,21 @@ void LineShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const
     painter.restore();
 }
 
-void LineShape::drawArrowEndpoints(QPainter &painter) const {
+void LineShape::drawArrowWidhEndPoint(QPainter &painter) const {
     painter.save();
     // Define arrow properties
     qreal penWidth = m_pen.widthF();
-    if (penWidth <= 0) penWidth = 1.0; // Fallback safety check
+    if (penWidth <= 0)
+        penWidth = 1.0; // Fallback safety check
     // scale arrow with pen width
     qreal arrowSize = qMax(10.0, penWidth * 3.5);
     QPointF p1 = m_line.p1();   // The extremity where the arrow goes (start of the line)
+
+    // create a temporary line and shorten a bit, the arrow tip will look better
+    QLineF shortened = m_line;
+    const qreal shrink = arrowSize * 0.9;
+    if (m_line.length() > shrink)
+        shortened.setP1(m_line.pointAt(shrink / m_line.length()));
 
     // Calculate the two wing points using QLineF rotation
     // We create a line from p1 towards p2, set its length, 
@@ -107,7 +117,6 @@ void LineShape::drawArrowEndpoints(QPainter &painter) const {
     wing2.setLength(arrowSize);
     wing2.setAngle(m_line.angle() - 30);
 
-    // Draw the arrowhead as a closed polygon (filled)
     QPolygonF arrowHead;
     arrowHead << p1 << wing1.p2() << wing2.p2();
 
@@ -116,6 +125,8 @@ void LineShape::drawArrowEndpoints(QPainter &painter) const {
     else if (m_endpoint.endPoint == ArrowEndPoint::EmptyArrow)
         painter.setBrush(Qt::white);
     painter.drawPolygon(arrowHead);
+    // draw the new line
+    painter.drawLine(shortened);
     painter.restore();
 }
 
@@ -235,7 +246,9 @@ void LineShape::moveRelative(const QPointF &delta) {
     m_line.setP2(m_line.p2() + delta);
 }
 
-void LineShape::resizeShape(const QPointF &delta, const HandlePosition hp) {
+void LineShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
+
+    QPointF delta = endPoint - startPoint;
     switch (hp) {
         case HandlePosition::StartPoint: {
             // Move p1 while keeping p2 fixed
@@ -287,6 +300,8 @@ HandlePosition LineShape::hookTest(const QPointF& pt) const {
 RectangleShape::RectangleShape(const QRectF &rectangle, const QPen &pen, const QBrush& brush)
     : Shape(pen, brush), m_rectangle(rectangle) {
         m_rectangle = m_rectangle.normalized();
+        m_pen.setJoinStyle(Qt::MiterJoin); // for sharp corners
+        m_pen.setMiterLimit(10);
     }
 
 void RectangleShape::draw(QPainter &painter) const {
@@ -404,7 +419,8 @@ void RectangleShape::moveRelative(const QPointF &delta) {
     m_rectangle = m_rectangle.normalized();
 }
 
-void RectangleShape::resizeShape(const QPointF &delta, const HandlePosition hp) {
+void RectangleShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
+    QPointF delta = endPoint - startPoint;
     // AI generated and adapted code
     qreal topEnlarge    = -delta.y(); // Moving UP (-y) ENLARGES top
     qreal bottomEnlarge =  delta.y(); // Moving DOWN (+y) ENLARGES bottom
@@ -500,7 +516,6 @@ void CircleShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) con
     if (m_radius_x <= 0.0 || m_radius_y <= 0)
         return;
     painter.save();
-    painter.setRenderHint(QPainter::Antialiasing);
     // 1. Draw the circle outline / fill
     painter.setPen(m_shape_select_pencil);
     painter.setBrush(m_shape_select_brush);
@@ -618,7 +633,8 @@ void CircleShape::moveRelative(const QPointF &delta) {
     m_center = m_center + delta;
 }
 
-void CircleShape::resizeShape(const QPointF &delta, const HandlePosition hp) {
+void CircleShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
+    QPointF delta = endPoint - startPoint;
     qreal startRadiusX = m_radius_x;
     qreal startRadiusY = m_radius_y;
     QPointF startCenter = m_center;
@@ -691,6 +707,8 @@ HandlePosition CircleShape::hookTest(const QPointF& pt) const {
 // ========================== POLYGON SHAPE ==========================
 PolygonShape::PolygonShape(const QPen &pen, const QBrush& brush)
     : Shape(pen, brush) {
+        m_pen.setJoinStyle(Qt::MiterJoin); // for sharp corners
+        m_pen.setMiterLimit(10);
 }
 
 void PolygonShape::draw(QPainter &painter) const {
@@ -812,7 +830,8 @@ void PolygonShape::moveRelative(const QPointF &delta) {
     m_points.translate(delta);
 }
 
-void PolygonShape::resizeShape(const QPointF &delta, const HandlePosition hp) {
+void PolygonShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
+    QPointF delta = endPoint - startPoint;
     // AI generated and adapted code
     if (m_points.isEmpty())
         return;
@@ -1002,7 +1021,6 @@ void ArcShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
     assert(shape_data.end.has_value());
 
     painter.save();
-    painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(shape_data.pencil);
     painter.setBrush(shape_data.brush);
     m_startPoint = *shape_data.start;
@@ -1170,7 +1188,8 @@ void ArcShape::moveRelative(const QPointF &delta) {
     m_endPoint += delta;
 }
 
-void ArcShape::resizeShape(const QPointF &delta, const HandlePosition hp) {
+void ArcShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
+    QPointF delta = endPoint - startPoint;
     if (hp == HandlePosition::StartPoint)
         m_startPoint += delta;
     else if (hp == HandlePosition::EndPoint)
@@ -1215,7 +1234,6 @@ HandlePosition ArcShape::hookTest(const QPointF& clickPos) const {
 TextShape::TextShape(const QPen &pen) :
     Shape(pen, Qt::NoBrush) {
     m_font = QFont("Arial", 15, true);
-    m_bold = false;
     m_rotation_angle = 0.0;
     m_color = pen.color();
 }
@@ -1227,7 +1245,6 @@ void TextShape::draw(QPainter &painter) const {
     painter.rotate(m_rotation_angle);
     painter.translate(-pivot);
     painter.setPen(m_color);
-    m_font.setBold(m_bold);
     painter.setFont(m_font); // Apply the stored font
     painter.drawText(m_rect, Qt::AlignLeft | Qt::AlignTop | static_cast<int>(Qt::TextWordWrap), m_text);
     painter.restore();
@@ -1291,11 +1308,12 @@ ShapeType TextShape::type() const {
 }
 
 void TextShape::serialize(QDataStream &out) const {
-    out << m_rect << m_text << m_color << m_font << m_bold << m_rotation_angle;
+    out << m_rect << m_text << m_color << m_font << false << m_rotation_angle;
 }
 
 void TextShape::deserialize(QDataStream &in) {
-    in >> m_rect >> m_text >> m_color >> m_font >>m_bold >> m_rotation_angle;
+    bool foo;
+    in >> m_rect >> m_text >> m_color >> m_font >> foo >> m_rotation_angle;
 }
 
 bool TextShape::contains(const QPointF &point) const{
@@ -1317,16 +1335,14 @@ void TextShape::setShapeData(const ShapeData_t& shape_data) {
 }
 
 void TextShape::setDrawingProperties(const drawing_properties_t& data) {
-    if (data.bold_text.has_value()) {
-        m_bold = data.bold_text.value();
-        m_font.setBold(m_bold);
-        // resize the text box when passing from to/from bold text
+    if (data.line_color.has_value()) {
+        m_color = data.line_color.value();
+    }
+    else if (data.font.has_value()) {
+        m_font = data.font.value();
         QFontMetricsF fontMetrics(m_font);
         QSizeF textSize = fontMetrics.size(Qt::TextSingleLine, m_text);
         m_rect.setSize(textSize);
-    }
-    else if (data.line_color.has_value()) {
-        m_color = data.line_color.value();
     }
     else
         qDebug() << "text shape, unknown parameter";
@@ -1338,7 +1354,13 @@ void TextShape::moveRelative(const QPointF &delta) {
     m_rect = m_rect.normalized();
 }
 
-void TextShape::resizeShape(const QPointF &delta, const HandlePosition hp) {
+void TextShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
+
+    QPointF center = m_rect.center();
+    QPointF start =  startPoint - center;
+    QPointF current = endPoint - center;
+    double deltaDegrees = computeRotationAngle(start, current);
+    setRotationAngle(deltaDegrees);
 }
 
 void TextShape::zoomInOut(const qreal& factor) {

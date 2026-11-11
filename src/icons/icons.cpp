@@ -450,5 +450,3 @@ QIcon createAbIcon(const unsigned size) {
     return QIcon(pixmap);
 }
 
-
-

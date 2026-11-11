@@ -67,22 +67,23 @@ typedef struct {
 } endpoint_t;
 
 typedef struct {
-    std::optional<QColor> line_color;
-    std::optional<QColor> brush_color;
+    std::optional<QColor>       line_color;
+    std::optional<QColor>       brush_color;
     std::optional<Qt::PenStyle> pen_style;
-    std::optional<int> pen_width;
-    std::optional<endpoint_t> endpoint;
-    std::optional<bool> bold_text;
+    std::optional<int>          pen_width;
+    std::optional<endpoint_t>   endpoint;
+    std::optional<bool>         bold_text;
+    std::optional<QFont>        font;
 } drawing_properties_t;
 
 typedef struct {
     ShapeType type;
-    std::optional<QPointF> start;
-    std::optional<QPointF> end;
-    std::optional<qreal> radius;
+    std::optional<QPointF>   start;
+    std::optional<QPointF>   end;
+    std::optional<qreal>     radius;
     std::optional<QPolygonF> points;
-    QBrush brush;
-    QPen pencil;
+    QBrush                   brush;
+    QPen                     pencil;
 } ShapeData_t;
 
 // -------------------------------------------------------------
@@ -135,7 +136,7 @@ public:
     virtual void moveRelative(const QPointF &delta) = 0;
 
     // for zooming horizontaly or verticaly
-    virtual void resizeShape(const QPointF &delta, const HandlePosition hp) = 0;
+    virtual void resizeShape(const QPointF& startPoint, const QPointF& end, const HandlePosition hp) = 0;
 
     // zoom in zoom out
     virtual void zoomInOut(const qreal& factor) = 0;
@@ -168,7 +169,7 @@ public:
     QPolygonF getPoints() override;
     void addPoint(const QPointF& p) override;
     void moveRelative(const QPointF &delta) override;
-    void resizeShape(const QPointF &delta, const HandlePosition hp) override;
+    void resizeShape(const QPointF& startPoint, const QPointF& end, const HandlePosition hp) override;
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
@@ -177,7 +178,7 @@ private:
     //coordinates
     QLineF m_line;
     endpoint_t m_endpoint;
-    void drawArrowEndpoints(QPainter &painter) const;
+    void drawArrowWidhEndPoint(QPainter &painter) const;
     void drawBaseEndpoints(QPainter &painter) const;
 };
 
@@ -196,7 +197,7 @@ public:
     void setDrawingProperties(const drawing_properties_t& dp) override;
     QPolygonF getPoints() override;
     void addPoint(const QPointF& p) override;
-    void resizeShape(const QPointF &delta, const HandlePosition hp) override;
+    void resizeShape(const QPointF& startPoint, const QPointF& end, const HandlePosition hp) override;
     void moveRelative(const QPointF &delta) override;
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
@@ -225,7 +226,7 @@ public:
     void addPoint(const QPointF& p) override;
     QPolygonF getPoints() override;
     void moveRelative(const QPointF &delta) override;
-    void resizeShape(const QPointF &delta, const HandlePosition hp) override;
+    void resizeShape(const QPointF& startPoint, const QPointF& end, const HandlePosition hp) override;
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
@@ -252,7 +253,7 @@ public:
     void addPoint(const QPointF& p) override;
     QPolygonF getPoints() override;
     void moveRelative(const QPointF &delta) override;
-    void resizeShape(const QPointF &delta, const HandlePosition hp) override;
+    void resizeShape(const QPointF& startPoint, const QPointF& end, const HandlePosition hp) override;
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
@@ -278,7 +279,7 @@ public:
     void addPoint(const QPointF& p) override;
     QPolygonF getPoints() override;
     void moveRelative(const QPointF &delta) override;
-    void resizeShape(const QPointF &delta, const HandlePosition hp) override;
+    void resizeShape(const QPointF& startPoint, const QPointF& end, const HandlePosition hp) override;
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
@@ -310,7 +311,7 @@ public:
     void addPoint(const QPointF& p) override;
     QPolygonF getPoints() override;
     void moveRelative(const QPointF &delta) override;
-    void resizeShape(const QPointF &delta, const HandlePosition hp) override;
+    void resizeShape(const QPointF& startPoint, const QPointF& end, const HandlePosition hp) override;
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
@@ -321,7 +322,6 @@ public:
 private:
     mutable QFont  m_font;
     QColor  m_color;
-    bool    m_bold;
     double  m_rotation_angle;
     QRectF  getHandleRect(const QPointF& center) const;
 };

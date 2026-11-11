@@ -1,7 +1,8 @@
 #ifndef DRAWINGCANVAS_H
 #define DRAWINGCANVAS_H
 #include "shapes.h"
-#include "position_manager.h"
+#include "managers.h"
+#include <QFontDialog>
 #include <QToolTip>
 #include <QWidget>
 #include <QMouseEvent>
@@ -23,8 +24,6 @@ constexpr qreal text_height = 30.0;
 // 3. CANVAS WIDGET
 // -------------------------------------------------------------
 enum class ToolMode { Line, Circle,  Rectangle, Polygon, Arc, Text, Select, Group, None};
-
-constexpr ShapeType getShapeType(ToolMode tm) noexcept;
 
 class DrawingCanvas : public QWidget {
     Q_OBJECT
@@ -72,24 +71,11 @@ private:
     // - handle the case of finalizing the grouping rectangle;
     void finalizeShape(std::optional<QPointF> const&  point);
 
-    // returns true if one of the 4 surounding hooks is clicked
-    bool hookSelected(HandlePosition h) const;
-
     // check if a Shape is below the cursor
     Shape* getSelectedShape(const QPointF& point);
 
-    // implement drawing mode
-    void drawingMode(const QMouseEvent *event);
-
     // console log
     void logging(const std::string& message);
-
-    // return true if the shape beeing draw is
-    // Line, Rectangle, Circle, Arc or grouping (draw in one shot, except Polygon)
-    bool oneShotShape() const;
-
-    // return true for drawing shapes
-    bool drawingShape() const;
 
     // open a QLineEdit widget
     void openTextLineEditor(TextShape* shape, const QPointF& position);
@@ -97,8 +83,13 @@ private:
     // mouse events handling by the selected shape
     void handleMousePressEvent(const QPointF&);
     void handleMouseMoveEvent(const QPointF&);
+    void handleMouseReleaseEvent(const QPointF&);
 
-    // Attributes
+    // drawing mode, start and mouse move handling
+    void startDrawing(const QPointF& position);
+    void handleDrawingOnMouseMove(const QPointF& position);
+
+    /* ---------------  Attributes  --------------- */
     // drawing mode, Circle, Line, Selection..
     ToolMode m_mode;
 
@@ -116,7 +107,7 @@ private:
 
     // store the position of the selected shape in the list of shapes
     std::list<std::unique_ptr<Shape>>::iterator m_select_shape_it;
-    std::list<std::unique_ptr<Shape>>::iterator m_original_next_it;
+    std::list<std::unique_ptr<Shape>>::iterator m_shape_next_it;
 
     // list of existing shapes
     std::list<std::unique_ptr<Shape>> m_shapes;
@@ -150,9 +141,11 @@ private:
 
     // Position manager, store drawing start/stop position, start resize position
     PositionManager m_position_mgr;
-};
 
-double computeRotationAngle(QPointF startVector, QPointF endVector);
+    // Cursor manager, keeps set/restore cursor coherency
+    CursorManager m_cursor_mgr;
+
+};
 
 #endif // DRAWINGCANVAS_H
 

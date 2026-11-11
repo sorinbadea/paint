@@ -6,14 +6,11 @@
 helper file for icons drawing
 */
 #include "shapes.h"
-#include <QPainterPath>
 #include <QFileDialog>
-#include <QPainter>
 #include <QColorDialog>
 #include <QActionGroup>
 #include <QToolBar>
 #include <QLabel>
-#include <QApplication>
 #include <QMainWindow>
 #include <QMenuBar>
 #include <QMenu>

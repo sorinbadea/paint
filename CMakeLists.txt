@@ -4,6 +4,8 @@ project(QtTwoExecutables LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(ENABLE_ASAN "Enable AddressSanitizer" OFF)
+
 # Enable Qt's automatic build tools (required if using Q_OBJECT, UI files, or resources)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -17,9 +19,28 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
 # Binary 1: First Executable
 # ----------------------------------------------------
 add_executable(QtPaint
-    src/drawing_canvas.cpp src/shapes.cpp src/main.cpp src/icons.cpp src/menu.cpp src/selected_shape.cpp
+    src/drawing_canvas.cpp
+    src/shapes.cpp
+    src/main.cpp
+    src/icons/icons.cpp
+    src/icons/icons.h
+    src/menu.cpp
+    src/handlers.cpp
+    src/helper/helper.cpp
+    src/helper/helper.h
+)
+
+target_include_directories(QtPaint PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/icons
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/helper
 )
 
 target_link_libraries(QtPaint PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
 )
+
+#if(ENABLE_ASAN AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+#    target_compile_options(QtPaint PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
+#    target_link_options(QtPaint PRIVATE -fsanitize=address)
+#endif()

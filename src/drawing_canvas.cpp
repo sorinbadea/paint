@@ -1,5 +1,6 @@
 #include "shapes.h"
 #include "drawing_canvas.h"
+#include "helper.h"
 
 DrawingCanvas::DrawingCanvas(QWidget *parent)
     : QWidget(parent),
@@ -14,6 +15,7 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
     m_grouping_brush(QColor(100, 10, 0, 32)), // semi transparent brush
     m_select_brush(QBrush(Qt::darkGray, Qt::DiagCrossPattern)),
     m_position_mgr(PositionManager()),
+    m_cursor_mgr(CursorManager(true)),
     m_pen_style(Qt::SolidLine) {
         setBackgroundRole(QPalette::Base); 
         setAutoFillBackground(true);
@@ -22,17 +24,20 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
 // ----- called from main.cpp as user actions -----
 void DrawingCanvas::setMode(const ToolMode& mode) {
     m_mode = mode;
+    // reset any existing cursors
+    m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
+    m_cursor_mgr.restoreCursor(Qt::CrossCursor);
     if (m_selected_shape == nullptr)
         m_isDrawing = false;
-    else
+    else {
         // a shape is selected but the user wants to draw something
         m_selected_shape = nullptr;
+    }
     if (m_shape && !m_group_shapes.empty()) {
         // when a group is selected but the user wants to draw something
         m_shape.reset();
         m_grouping = false;
         m_group_shapes.clear();
-        QGuiApplication::restoreOverrideCursor();
     }
 }
 
@@ -123,7 +128,7 @@ void DrawingCanvas::finalizeShape(std::optional<QPointF> const&  point) {
         // compute the shapes beeing grouped
         for(const auto& shape : m_shapes) {
             QPolygonF polygon = shape->getPoints();
-            if (polygon.intersects(rectangle)) {
+            if (isPolygonInsideRect(polygon, rectangle)) {
                 // add a shape to the group
                 m_group_shapes.push_back(shape.get());
             }
@@ -134,6 +139,7 @@ void DrawingCanvas::finalizeShape(std::optional<QPointF> const&  point) {
     }
     else {
         // store the new shape
+        m_cursor_mgr.restoreCursor(Qt::CrossCursor);
         m_shapes.push_back(std::move(m_shape));
     }
 }
@@ -143,16 +149,16 @@ void DrawingCanvas::restoreShape() {
         /* 
           The shape was selected for zooming or moving, restore mouse cursor
         */
-        QGuiApplication::restoreOverrideCursor();
+        m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
         /*
             reorder the shape like it was before selecting,
-            using .splice prevents deep copy
+            using splice prevents deep copy
         */
         if (m_select_shape_it != m_shapes.end()) {
-            m_shapes.splice(m_original_next_it, m_shapes, m_select_shape_it);
+            m_shapes.splice(m_shape_next_it, m_shapes, m_select_shape_it);
             //qDebug() << "selected shape swapped back";
         }
-        // Restore the brush and color of the selected shape
+        // restore flags
         m_selected_shape = nullptr;
         m_isDrawing = false;
         update();
@@ -177,7 +183,8 @@ void DrawingCanvas::removeShape() {
             }),
         m_shapes.end()
     );
-    QGuiApplication::restoreOverrideCursor();
+    //QGuiApplication::restoreOverrideCursor();
+    m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
     m_selected_shape = nullptr;
     update();
 }
@@ -191,7 +198,7 @@ void DrawingCanvas::removeShape() {
             }),
         m_shapes.end()
     );
-    QGuiApplication::restoreOverrideCursor();
+    m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
     m_group_shapes.clear();
     m_grouping = false;
     update();
@@ -270,7 +277,7 @@ void DrawingCanvas::paintEvent(QPaintEvent *) {
         ShapeData_t previewData;
         QPointF start_pos = m_position_mgr.getStartPos();
         QPointF current_pos = m_position_mgr.getCurrentPos();
-        previewData.type = getShapeType(m_mode);
+        previewData.type = m_shape->type();
         previewData.start = start_pos;
         previewData.end = current_pos;
         previewData.radius = std::hypot(current_pos.x() - start_pos.x(), current_pos.y() - start_pos.y());
@@ -298,9 +305,7 @@ void DrawingCanvas::mousePressEvent(QMouseEvent *event) {
     const QPointF mousePos = event->position();
     // Group Dragging
     if (!m_group_shapes.empty()) {
-        if (!QGuiApplication::overrideCursor()) {
-            QGuiApplication::setOverrideCursor(Qt::ClosedHandCursor);
-        }
+        m_cursor_mgr.setCursor(Qt::ClosedHandCursor);
         m_position_mgr.setCurrentPos(mousePos);
         update();
         event->accept();
@@ -313,8 +318,9 @@ void DrawingCanvas::mousePressEvent(QMouseEvent *event) {
         event->accept();
         return;
     }
-    else if (drawingShape()) {
-        drawingMode(event);
+    else if (drawingShape(m_mode)) {
+        m_cursor_mgr.setCursor(Qt::CrossCursor);
+        this->startDrawing(event->position());
         update();
         event->accept();
         return;
@@ -322,7 +328,7 @@ void DrawingCanvas::mousePressEvent(QMouseEvent *event) {
     // Shape Selection / Picking
     m_selected_shape = getSelectedShape(mousePos);
     if (m_selected_shape) {
-        QGuiApplication::setOverrideCursor(Qt::ClosedHandCursor);
+        m_cursor_mgr.setCursor(Qt::ClosedHandCursor);
         m_position_mgr.setCurrentPos(mousePos);
 
         const QPoint globalPos = mapToGlobal(mousePos.toPoint());
@@ -336,29 +342,18 @@ void DrawingCanvas::mousePressEvent(QMouseEvent *event) {
 }
 
 void DrawingCanvas::mouseMoveEvent(QMouseEvent *event) {
+
+    if (!event || !(event->buttons() & Qt::LeftButton)) {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
     logging(std::string{"Mouse move event"});
     if (m_isDrawing) {
         // Drawing mode
+        // Check if the new shape is created
         if (!m_shape)
             return;
-
-        if (m_mode == ToolMode::Polygon)
-            // tool hint text in case of Polygon
-            m_shape->toolHint(mapToGlobal(event->position().toPoint()),
-                std::move(QString("Mouse right click to finish the shape")));
-
-        m_position_mgr.setCurrentPos(event->position());
-        QPen pencil(QPen(m_selected_color, m_pen_width, Qt::DashLine));
-        QPointF start_pos = m_position_mgr.getStartPos();
-        QPointF current_pos = m_position_mgr.getCurrentPos();
-        ShapeData_t shape_data = {
-            m_shape->type(),
-            start_pos,
-            current_pos,
-            std::nullopt,
-            m_shape->getPoints(),
-            m_select_brush, pencil };
-        m_shape->setShapeData(shape_data);
+        this->handleDrawingOnMouseMove(event->position());
         update(); // Re-trigger paintEvent for preview
         event->accept();
 
@@ -389,25 +384,8 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent *event)  {
     }
     logging(std::string{"Mouse release event"});
     // Drawing or grouping case
-    if (m_isDrawing && oneShotShape()) {
-        assert(m_shape);
-        // Line, Rectangle, Circle, Arc and the grouping rectangle
-        m_position_mgr.setCurrentPos(event->position());
-        // check if the Shape is big enough
-        QPointF start_pos = m_position_mgr.getStartPos();
-        QPointF current_pos = m_position_mgr.getCurrentPos();
-        QPointF delta = current_pos - start_pos;
-        qreal distanceSquared = delta.x() * delta.x() + delta.y() * delta.y();
-        if (m_mode == ToolMode::Text ||
-            distanceSquared >= (QApplication::startDragDistance() * QApplication::startDragDistance())) {
-            // Store the new shape, including the text and the grouping
-            // qDebug() << "finalize shape !";
-            this->finalizeShape(event->position());
-        }
-        else {
-            // !the shape is too small
-            m_shape.reset();
-        }
+    if (m_isDrawing && oneShotShape(m_mode)) {
+        handleMouseReleaseEvent(event->position());
     }
     else if (m_shape && m_grouping) {
         if (m_group_shapes.empty() || !m_shape->contains(event->position())) {
@@ -419,7 +397,8 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent *event)  {
             m_grouping = false;
             m_shape.reset();
             m_group_shapes.clear();
-            QGuiApplication::restoreOverrideCursor();
+            m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
+            m_cursor_mgr.restoreCursor(Qt::CrossCursor);
         }
         else
             m_shape->toolHint(mapToGlobal(event->position().toPoint()),
@@ -459,74 +438,6 @@ void DrawingCanvas::wheelEvent(QWheelEvent *event) {
      }
 }
 
-void DrawingCanvas::drawingMode(const QMouseEvent *event) {
-    if (!event) return;
-
-    if (m_mode == ToolMode::Group && m_shapes.empty()) {
-        return;
-    }
-
-    m_position_mgr.setStartPos(event->position());
-    m_position_mgr.setCurrentPos(event->position());
-    m_isDrawing = true;
-    m_grouping = false;
-
-    const QPen pencil(m_drawing_color, m_pen_width, m_pen_style);
-    const QBrush brush(m_brush_color, Qt::SolidPattern);
-
-    switch (m_mode) {
-    case ToolMode::Line: {
-        const QLineF line(m_position_mgr.getStartPos(), m_position_mgr.getCurrentPos());
-        m_shape = std::make_unique<LineShape>(line, pencil, brush);
-        break;
-    }
-    case ToolMode::Circle: {
-        // At press time, radius is 0 because start_pos == current_pos
-        m_shape = std::make_unique<CircleShape>(m_position_mgr.getStartPos(), 0.0, pencil, brush);
-        break;
-    }
-    case ToolMode::Rectangle: {
-        const QRectF rect(m_position_mgr.getStartPos(), m_position_mgr.getCurrentPos());
-        m_shape = std::make_unique<RectangleShape>(rect, pencil, brush);
-        break;
-    }
-    case ToolMode::Polygon: {
-        if (!m_shape) {
-            m_shape = std::make_unique<PolygonShape>(pencil, brush);
-        }
-        m_shape->addPoint(m_position_mgr.getStartPos());
-        break;
-    }
-
-    case ToolMode::Text: {
-        m_isDrawing = false;
-        m_shape = std::make_unique<TextShape>(pencil);
-        openTextLineEditor(static_cast<TextShape*>(m_shape.get()), event->position());
-        break;
-    }
-
-    case ToolMode::Arc: {
-        m_shape = std::make_unique<ArcShape>(pencil, brush);
-        break;
-    }
-
-    case ToolMode::Group: {
-        const QRectF rect(m_position_mgr.getStartPos(), m_position_mgr.getCurrentPos());
-        const QPen groupPen(Qt::darkGray, 2, Qt::DashLine);
-        
-        m_shape = std::make_unique<RectangleShape>(rect, groupPen, m_grouping_brush);
-        m_grouping = true;
-        qDebug() << "Grouping selection started.";
-        break;
-    }
-
-    default:
-        m_isDrawing = false;
-        qWarning() << "Mouse press event: unknown drawing mode" << static_cast<int>(m_mode);
-        break;
-    }
-}
-
 Shape* DrawingCanvas::getSelectedShape(const QPointF& point) {
     if (m_shapes.empty())
         return nullptr;
@@ -549,13 +460,11 @@ Shape* DrawingCanvas::getSelectedShape(const QPointF& point) {
             if (currentIt != lastIt) {
                 // using std::splice prevents deep copy :)
                 m_select_shape_it = currentIt;
-                m_original_next_it = std::next(currentIt);
+                m_shape_next_it = std::next(currentIt);
                 m_shapes.splice(m_shapes.end(), m_shapes, currentIt);
-                //qDebug() << "m_shapes got spliced";
                 return m_select_shape_it->get();
             }
             else {
-                //qDebug() << "last shape..";
                 return lastIt->get();
             }
         }
@@ -581,6 +490,7 @@ bool DrawingCanvas::saveToFile(const QString &filePath) const {
 }
 
 bool DrawingCanvas::loadFromFile(const QString &filePath) {
+    bool result = true;
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         return false;
@@ -628,25 +538,15 @@ bool DrawingCanvas::loadFromFile(const QString &filePath) {
         }
         if (shape) {
             shape->deserialize(in);
-            // Verify serialization of individual shape succeeded
-            if (in.status() != QDataStream::Ok) {
-                m_shapes.clear();
-                return false;
-            }
-            m_shapes.push_back(std::move(shape));
+            // Verify if serialization of individual shape succeeded
+            if (in.status() != QDataStream::Ok)
+                result = false;
+            else
+                m_shapes.push_back(std::move(shape));
         }
     }
     update(); // Refresh widget canvas
-    return true;
-}
-
-bool DrawingCanvas::hookSelected(const HandlePosition handle) const {
-    return (handle == HandlePosition::TopCenter ||
-            handle == HandlePosition::RightCenter ||
-            handle == HandlePosition::BottomCenter ||
-            handle == HandlePosition::LeftCenter ||
-            handle == HandlePosition::StartPoint ||
-            handle == HandlePosition::EndPoint);
+    return result;
 }
 
 void DrawingCanvas::logging(const std::string& message) {
@@ -655,27 +555,7 @@ void DrawingCanvas::logging(const std::string& message) {
         "nb of shapes" << m_shapes.size() << "-" <<
         (m_shape == nullptr ? "shape not defined" : "new shape defined") << "-" <<
         (m_selected_shape != nullptr ? "shape selected" : "shape not selected ");
-}
-
-bool DrawingCanvas::oneShotShape() const {
-    return (m_mode == ToolMode::Line
-         || m_mode == ToolMode::Circle
-         || m_mode == ToolMode::Rectangle
-         || m_mode == ToolMode::Arc
-         || m_mode == ToolMode::Group
-         || m_mode == ToolMode::Text
-    );
-}
-
-bool DrawingCanvas::drawingShape() const {
-    return (m_mode == ToolMode::Line
-         || m_mode == ToolMode::Circle
-         || m_mode == ToolMode::Rectangle
-         || m_mode == ToolMode::Arc
-         || m_mode == ToolMode::Polygon
-         || m_mode == ToolMode::Text
-         || m_mode == ToolMode::Group
-    );
+    m_cursor_mgr.display();
 }
 
 void DrawingCanvas::openTextLineEditor(TextShape* shape, const QPointF& position) {
@@ -719,7 +599,6 @@ bool DrawingCanvas::eventFilter(QObject *watched, QEvent *event) {
             if (!m_shape) {
                 return true;
             }
-            assert(m_shape);
             m_shape->m_text = m_active_text->text();
             // Clean up the temporary widget
             m_active_text->deleteLater();
@@ -733,45 +612,4 @@ bool DrawingCanvas::eventFilter(QObject *watched, QEvent *event) {
     }
     // Pass all other unhandled events to the base class
     return QWidget::eventFilter(watched, event);
-}
-
-double computeRotationAngle(QPointF startVector, QPointF endVector) {
-    // AI generated
-    // 1. Guard against zero-length vectors (prevents NaN and erratic jumping near the center)
-    if ((qFuzzyIsNull(startVector.x()) && qFuzzyIsNull(startVector.y())) ||
-        (qFuzzyIsNull(endVector.x()) && qFuzzyIsNull(endVector.y()))) {
-        return 0.0;
-    }
-
-    // 2. Calculate angles in radians using atan2
-    double startAngle = std::atan2(startVector.y(), startVector.x());
-    double endAngle = std::atan2(endVector.y(), endVector.x());
-
-    // 3. Compute raw delta
-    double deltaRadians = endAngle - startAngle;
-
-    // 4. Normalize delta to [-π, π] to prevent sudden 360-degree wrapping jumps when crossing the seam
-    const double TWO_PI = 2.0 * M_PI;
-    while (deltaRadians > M_PI)  deltaRadians -= TWO_PI;
-    while (deltaRadians < -M_PI) deltaRadians += TWO_PI;
-
-    // 5. Convert to degrees
-    return qRadiansToDegrees(deltaRadians);
-}
-
-constexpr ShapeType getShapeType(ToolMode tm) noexcept {
-    switch (tm) {
-        case ToolMode::Line:
-            return ShapeType::Line;
-        case ToolMode::Circle:
-            return ShapeType::Circle;
-        case ToolMode::Rectangle:
-            return ShapeType::Rectangle;
-        case ToolMode::Polygon:
-            return ShapeType::Polygon;
-        case ToolMode::Arc:
-            return ShapeType::Arc;
-        default:
-            return ShapeType::None;
-    }
 }

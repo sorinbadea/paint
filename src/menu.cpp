@@ -172,6 +172,9 @@ void MainWindow::createToolbars() {
     //-------------------------------------
     assert(m_canvas);
     left_toolbar = std::make_unique<QToolBar>("Pencils", this);
+    addToolBar(left_toolbar.get());
+    left_toolbar->setMovable(false);
+    left_toolbar->setCursor(Qt::ArrowCursor);
     addToolBar(Qt::LeftToolBarArea, left_toolbar.get());
     // Drawing color picker
     colorPick(left_toolbar.get(), "Pen Color", createPencilIcon, Qt::white, [this](const QColor& c) {
@@ -210,6 +213,9 @@ void MainWindow::createToolbars() {
     // top tool bar, Line, Circle, Rectangle, Polygon and Select actions
     //------------------------------------------------------------------
     top_toolbar = std::make_unique<QToolBar>("Shape Tools", this);
+    addToolBar(top_toolbar.get());
+    top_toolbar->setMovable(false);
+    top_toolbar->setCursor(Qt::ArrowCursor);
     QActionGroup *toolGroup = new QActionGroup(this);
     toolGroup->setExclusive(true);
     addToolBar(Qt::TopToolBarArea, top_toolbar.get());
@@ -325,26 +331,20 @@ void MainWindow::showContextMenu(const QPoint &pos) {
             });
             contextMenu.addAction(textColorAction);
 
-            // Add the normal text menu
-            drawing_properties_t data;
-            QAction *action_normal_text = contextMenu.addAction("Normal");
-            data.bold_text = false;
-            connect(action_normal_text, &QAction::triggered, this, [this, data]() {m_canvas->setDrawingProperties(data);});
-
-            // Add bold text menu
-            QAction *action_bold_text = contextMenu.addAction("Bold");
-            data.bold_text = true;
-            connect(action_bold_text, &QAction::triggered, this, [this, data]() {m_canvas->setDrawingProperties(data);});
+            QAction *chooseFontAction = contextMenu.addAction(createAbIcon(), tr("Font"));
+            chooseFontAction->setIconVisibleInMenu(true);
+            QMenu* pContextMenu = &contextMenu;
+            connect(chooseFontAction, &QAction::triggered, this, [this, pContextMenu]() {
+                bool ok = false;
+                drawing_properties_t data;
+                QFont myfont = QFontDialog::getFont(&ok, pContextMenu->font(), this, QObject::tr("Select a Font"), QFontDialog::DontUseNativeDialog);
+                if (ok) {
+                    data.font = myfont;
+                    m_canvas->setDrawingProperties(data);
+                }
+            });            
         }
         else {
-
-            QAction* penColorAction = colorPick(&contextMenu, "Pen Color", createPencilIcon, Qt::white, [this](const QColor& c) {
-                drawing_properties_t data;
-                data.line_color = c;
-                m_canvas->setDrawingProperties(data);
-            });
-            // Add action to context menu
-            contextMenu.addAction(penColorAction);
 
             // add a sub-menu for different line styles
             connectPenStyleSubmenu(contextMenu, font);
@@ -354,11 +354,19 @@ void MainWindow::showContextMenu(const QPoint &pos) {
                 connectLineBasePointSubmenu(contextMenu, font);
             }
 
+            QAction* penColorAction = colorPick(&contextMenu, "Pen Color", createPencilIcon, Qt::white, [this](const QColor& c) {
+                drawing_properties_t data;
+                data.line_color = c;
+                m_canvas->setDrawingProperties(data);
+            });
+            // Add action to context menu
+            contextMenu.addAction(penColorAction);
+
             if (shape->type() == ShapeType::Circle
                 || shape->type() == ShapeType::Rectangle
                 || shape->type() == ShapeType::Polygon) {
                 // add brush color picker for those shapes
-                QAction* brushColorAction = colorPick(&contextMenu, "Brush Color", createPencilIcon, Qt::white, [this](const QColor& c) {
+                QAction* brushColorAction = colorPick(&contextMenu, "Brush Color", createBrushIcon, Qt::white, [this](const QColor& c) {
                     drawing_properties_t data;
                     data.brush_color = c;
                     m_canvas->setDrawingProperties(data);

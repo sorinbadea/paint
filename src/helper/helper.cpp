@@ -1,0 +1,101 @@
+#include "helper.h"
+
+bool hookSelected(const HandlePosition handle) {
+    return (handle == HandlePosition::TopCenter ||
+        handle == HandlePosition::RightCenter ||
+        handle == HandlePosition::BottomCenter ||
+        handle == HandlePosition::LeftCenter ||
+        handle == HandlePosition::StartPoint ||
+        handle == HandlePosition::EndPoint);
+}
+
+bool oneShotShape(const ToolMode mode) {
+    return (mode == ToolMode::Line
+        || mode == ToolMode::Circle
+        || mode == ToolMode::Rectangle
+        || mode == ToolMode::Arc
+        || mode == ToolMode::Group
+        || mode == ToolMode::Text
+    );
+}
+
+bool drawingShape(const ToolMode mode) {
+    return (mode == ToolMode::Line
+         || mode == ToolMode::Circle
+         || mode == ToolMode::Rectangle
+         || mode == ToolMode::Arc
+         || mode == ToolMode::Polygon
+         || mode == ToolMode::Text
+         || mode == ToolMode::Group
+    );
+}
+
+double computeRotationAngle(const QPointF& startPoint, const QPointF& endPoint) {
+    // AI generated
+    // 1. Guard against zero-length vectors (prevents NaN and erratic jumping near the center)
+    if ((qFuzzyIsNull(startPoint.x()) && qFuzzyIsNull(startPoint.y())) ||
+        (qFuzzyIsNull(endPoint.x()) && qFuzzyIsNull(endPoint.y()))) {
+        return 0.0;
+    }
+
+    // 2. Calculate angles in radians using atan2
+    double startAngle = std::atan2(startPoint.y(), startPoint.x());
+    double endAngle = std::atan2(endPoint.y(), endPoint.x());
+
+    // 3. Compute raw delta
+    double deltaRadians = endAngle - startAngle;
+
+    // 4. Normalize delta to [-π, π] to prevent sudden 360-degree wrapping jumps when crossing the seam
+    const double TWO_PI = 2.0 * M_PI;
+    while (deltaRadians > M_PI)  deltaRadians -= TWO_PI;
+    while (deltaRadians < -M_PI) deltaRadians += TWO_PI;
+
+    // 5. Convert to degrees
+    return qRadiansToDegrees(deltaRadians);
+}
+
+QString getHandleName(const HandlePosition handle) {
+    switch (handle) {
+        case HandlePosition::None:
+            return QString("None");
+            break;
+        case HandlePosition::TopCenter:
+            return QString("Top Center");
+            break;
+        case HandlePosition::BottomCenter:
+            return QString("Bottom Center");
+            break;
+        case HandlePosition::LeftCenter:
+            return QString("Left Center");
+            break;
+        case HandlePosition::RightCenter:
+            return QString("Right Center");
+            break;
+        case HandlePosition::StartPoint:
+            return QString("Start Point");
+            break;
+        case HandlePosition::EndPoint:
+            return QString("End Point");
+            break;
+        default:
+            return QString("Error, unknown handle");
+    }
+}
+
+
+bool isShapeBigEnough(const QPointF& delta) {
+    qreal distanceSquared = delta.x() * delta.x() + delta.y() * delta.y();
+    return distanceSquared >= (QApplication::startDragDistance() * QApplication::startDragDistance());
+}
+
+bool isPolygonInsideRect(const QPolygonF &polygon, const QRectF &rectangle) {
+    if (polygon.isEmpty()) {
+        return false;
+    }
+    for (const QPointF &pt : polygon) {
+        if (!rectangle.contains(pt)) {
+            return false;
+        }
+    }
+    return true;
+}

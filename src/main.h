@@ -59,6 +59,7 @@ private:
     QAction* colorPick(
         QWidget*, const char *, const std::function<QIcon(QColor)>&,
         QColor, std::function<void(const QColor&)>);
+
     /*
        connect to the contextual menu the pen style sub menu
     */
