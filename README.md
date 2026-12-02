@@ -9,6 +9,8 @@ It allows the following operations:
   - select and drag the shape
   - resize vertically or horizontally by pulling one of the 4 hooks
     (works for Circle/Ellipse, Rectangle and Polygon)
+  - rotate the Text, Arc and Line shape
+  - for the Arc shape change the arc opening degree by pulling the blue dot
     (the same action for the Line shape it allows to rotate the line)
   - ZoomIn ZoomOut the shape using the mouse wheel
   - remove a selected shape;

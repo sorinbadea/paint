@@ -1,4 +1,3 @@
-#include "shapes.h"
 #include "drawing_canvas.h"
 #include "helper.h"
 
@@ -400,9 +399,6 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent *event)  {
             m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
             m_cursor_mgr.restoreCursor(Qt::CrossCursor);
         }
-        else
-            m_shape->toolHint(mapToGlobal(event->position().toPoint()),
-                std::move(QString("Use the wheel to zoom in zoom out, click right for more options")));
     }
     update();
     event->accept();

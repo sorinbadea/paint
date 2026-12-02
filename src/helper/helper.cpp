@@ -6,7 +6,8 @@ bool hookSelected(const HandlePosition handle) {
         handle == HandlePosition::BottomCenter ||
         handle == HandlePosition::LeftCenter ||
         handle == HandlePosition::StartPoint ||
-        handle == HandlePosition::EndPoint);
+        handle == HandlePosition::EndPoint ||
+        handle == HandlePosition::ArcHook);
 }
 
 bool oneShotShape(const ToolMode mode) {
@@ -77,11 +78,13 @@ QString getHandleName(const HandlePosition handle) {
         case HandlePosition::EndPoint:
             return QString("End Point");
             break;
+        case HandlePosition::ArcHook:
+            return QString("Arc Hook");
+            break;
         default:
             return QString("Error, unknown handle");
     }
 }
-
 
 bool isShapeBigEnough(const QPointF& delta) {
     qreal distanceSquared = delta.x() * delta.x() + delta.y() * delta.y();

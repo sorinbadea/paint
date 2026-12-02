@@ -142,7 +142,9 @@ void DrawingCanvas::handleDrawingOnMouseMove(const QPointF& position) {
         m_position_mgr.getCurrentPos(),
         std::nullopt,
         m_shape->getPoints(),
-        m_select_brush, pencil };
+        m_select_brush,
+        pencil
+    };
     m_shape->setShapeData(shape_data);
 }
 

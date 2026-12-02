@@ -19,13 +19,19 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
 # Binary 1: First Executable
 # ----------------------------------------------------
 add_executable(QtPaint
-    src/drawing_canvas.cpp
-    src/shapes.cpp
     src/main.cpp
-    src/icons/icons.cpp
-    src/icons/icons.h
+    src/drawing_canvas.cpp
     src/menu.cpp
     src/handlers.cpp
+    src/shapes/shape.cpp
+    src/shapes/line.cpp
+    src/shapes/rectangle.cpp
+    src/shapes/circle.cpp
+    src/shapes/polygon.cpp
+    src/shapes/arc.cpp
+    src/shapes/text.cpp
+    src/icons/icons.cpp
+    src/icons/icons.h
     src/helper/helper.cpp
     src/helper/helper.h
 )
@@ -34,6 +40,7 @@ target_include_directories(QtPaint PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/icons
     ${CMAKE_CURRENT_SOURCE_DIR}/src/helper
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/shapes
 )
 
 target_link_libraries(QtPaint PRIVATE

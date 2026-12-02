@@ -2,6 +2,10 @@
 #define MANAGERS_H
 
 #include <QPointF>
+#include <QDebug>
+#include <QGuiApplication>
+#include <QCursor>
+#include <map>
 
 class PositionManager {
 
@@ -72,11 +76,14 @@ class CursorManager {
         // debugging
         if(!m_debug)
             return;
-        qDebug() << "existing cursors";
-        qDebug() << "----------------";
-        for (const auto &entry : m_cursor_map) {
-            qDebug() << "cursor" << entry.first;
-        } 
+        if (m_cursor_map.empty())
+            qDebug() << "overrided cursors (None)";
+        else {
+            qDebug() << "----------------";
+            for (const auto &entry : m_cursor_map) {
+                qDebug() << "cursor" << entry.first;
+            } 
+        }
     }
 };
 

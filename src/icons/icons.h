@@ -22,7 +22,7 @@ helper file for icons drawing
 
 constexpr unsigned ICON_SIZE = 28;
 constexpr unsigned ICON_SELECT_SIZE = 20;
-constexpr qreal tool_bar_pen_width = 2.5;
+constexpr qreal tool_bar_pen_width = 3;
 
 QIcon   createLineIcon(unsigned size = ICON_SIZE);
 QIcon   createCircleIcon(unsigned size = ICON_SIZE);

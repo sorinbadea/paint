@@ -18,7 +18,7 @@ QIcon createCircleIcon(unsigned size) {
     QPixmap pixmap(size, size);
     pixmap.fill(Qt::transparent);
     QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setPen(QPen(Qt::black, tool_bar_pen_width, Qt::SolidLine, Qt::RoundCap));
     painter.setBrush(Qt::NoBrush);
     // Draw circle in center
@@ -27,19 +27,19 @@ QIcon createCircleIcon(unsigned size) {
 }
 
 QIcon createRectangleIcon(unsigned size) {
-    // 1. Create a 16x16 pixmap with a transparent background
     QPixmap pixmap(size, size);
     pixmap.fill(Qt::transparent);
+
     QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing, false);
-    // 3. Define pen (3px outline) and no brush
-    painter.setPen(QPen(Qt::black, tool_bar_pen_width));
+    QPen pen(Qt::black, tool_bar_pen_width);
     painter.setBrush(Qt::NoBrush);
-    painter.drawRect(5, 5, size - 10, size -10);
+    pen.setJoinStyle(Qt::MiterJoin);
+    painter.setPen(pen);
+
+    painter.drawRect(6, 6, size - 11, size -11);
     if (!painter.end()) {
         qDebug() << "Painting failed!";
     }
-    // 5. Wrap the QPixmap into a QIcon
     return QIcon(pixmap);
 }
 
@@ -52,11 +52,11 @@ QIcon createPolygonIcon() {
 
     // 2. Define the 5 vertices of the polygon for 32x32 bounds
     QPolygonF polygon;
-    polygon << QPointF(16.0, 3.5)   // Top point
-            << QPointF(28.0, 11.5)  // Top-right
-            << QPointF(23.0, 27.5)  // Bottom-right
-            << QPointF(9.0, 27.5)   // Bottom-left
-            << QPointF(4.0, 11.5);   // Top-left
+    polygon << QPointF(17.0, 3.5)   // Top point
+            << QPointF(27.0, 12.5)  // Top-right
+            << QPointF(21.0, 27.5)  // Bottom-right
+            << QPointF(8.0, 26.5)   // Bottom-left
+            << QPointF(4.0, 11.5);  // Top-left
 
     painter.setPen(QPen(Qt::black, tool_bar_pen_width));
     painter.setBrush(Qt::NoBrush);
@@ -285,17 +285,14 @@ QIcon createArcToolIcon(const QColor& iconColor, const QSize& iconSize) {
 
     // Angles in 16ths of a degree (0° = 3 o'clock; 180° = 180-degree sweep CCW)
     int startAngle16ths = 0 * 16;
-    int spanAngle16ths = 180 * 16;
+    int spanAngle16ths = 210 * 16;
 
     painter.drawArc(arcBounds, startAngle16ths, spanAngle16ths);
 
     // 3. Draw small endpoint dots to match your CAD handle style
     painter.setPen(Qt::NoPen);
     painter.setBrush(iconColor);
-    
-    // Left handle (180° point) and Right handle (0° point)
-    painter.drawEllipse(QPointF(5.0, 18.0), 2.5, 2.5);
-    painter.drawEllipse(QPointF(27.0, 18.0), 2.5, 2.5);
+   
 
     if (!painter.end()) {
         qDebug() << "Painting failed!";

@@ -30,7 +30,7 @@ void MainWindow::createMenus() {
         return;
     }
     if (!m_canvas->loadFromFile(m_file_path)) {
-        QMessageBox::warning(this, tr("Open Error"), tr("Failed to open the file."));
+        QMessageBox::warning(this, tr("Open Error"), tr("Some shapes could not be created"));
     }
     });
     m_file_menu->addAction(openAction);
@@ -215,9 +215,35 @@ void MainWindow::createToolbars() {
     top_toolbar = std::make_unique<QToolBar>("Shape Tools", this);
     addToolBar(top_toolbar.get());
     top_toolbar->setMovable(false);
-    top_toolbar->setCursor(Qt::ArrowCursor);
     QActionGroup *toolGroup = new QActionGroup(this);
-    toolGroup->setExclusive(true);
+    top_toolbar->setStyleSheet(R"(
+        QToolBar {
+            spacing: 4px;
+            padding: 2px;
+        }
+        QToolButton {
+            border: 1px solid transparent;
+            border-radius: 4px;
+            padding: 4px;
+            background: transparent;
+        }
+        QToolButton:hover {
+            background: #e6f0fa;
+            border: 1px solid #9fc4e8;
+        }
+        QToolButton:pressed {
+            background: #bcd8f2;
+        }
+        QToolButton:checked {
+            background: #3b82f6;        /* strong selected color */
+            border: 1px solid #1d4ed8;
+            color: white;                 /* text-only buttons */
+        }
+        QToolButton:checked:hover {
+            background: #2563eb;
+        }
+    )");
+
     addToolBar(Qt::TopToolBarArea, top_toolbar.get());
     top_toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 

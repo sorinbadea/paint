@@ -13,11 +13,12 @@
 
 class DrawingCanvas;
 
-constexpr double EPSILON = 1.0; // Tolerance for point-on-line checks
+constexpr double EPSILON = 2.0; // Tolerance for point-on-line checks
 constexpr qreal handle_size = 8.0;
 constexpr qreal hit_padding = 4.0;
 constexpr qreal min_radius = 4.0;
-constexpr qreal tollerance_radius = 10.0;
+constexpr qreal tollerance_radius = 8.0;
+constexpr qreal hook_tollerance = 5;
 
 enum class ShapeType : uint8_t {
     Line = 1,
@@ -37,10 +38,12 @@ enum HandlePosition : uint8_t {
     RightCenter,
     StartPoint,
     EndPoint,
+    ArcHook,
     Inside
 };
 
 enum DrawingMode : uint8_t {
+    Drawing,
     Preview,
     Final
 };
@@ -178,6 +181,7 @@ private:
     //coordinates
     QLineF m_line;
     endpoint_t m_endpoint;
+    QPointF hookCenter(HandlePosition hp) const;
     void drawArrowWidhEndPoint(QPainter &painter) const;
     void drawBaseEndpoints(QPainter &painter) const;
 };
@@ -285,14 +289,17 @@ public:
     void deserialize(QDataStream &in) override;
 
 private:
-    //coordinates
-    mutable QPointF m_chordMid;
-    mutable double m_h, m_R, m_aStart, m_aMid, m_aEnd, m_d;
-    mutable QPointF m_dir, m_normal, m_pMid, m_center;
-    mutable QPointF m_startPoint, m_endPoint;
-    mutable QLineF m_chordLine;
+    //Arc coordinates
+    mutable QPointF m_startPoint;
+    mutable QPointF m_endPoint;
+    mutable QPointF m_center;
+    mutable qreal m_sweep;
+
+    qreal startAngle() const;
+    QPointF hookPosition() const;
     void drawArc(QPainter &painter, const QPen& pencil, DrawingMode dm) const;
-    void drawHandle(QPainter& painter, const QPointF& pt, const QString& label, bool isDragging) const;
+    void drawCircleHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label) const;
+    void drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label) const;
 };
 
 class TextShape : public Shape {

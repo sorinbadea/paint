@@ -1,7 +1,5 @@
 #ifndef DRAWINGCANVAS_H
 #define DRAWINGCANVAS_H
-#include "shapes.h"
-#include "managers.h"
 #include <QFontDialog>
 #include <QToolTip>
 #include <QWidget>
@@ -11,6 +9,9 @@
 #include <memory>
 #include <cmath>
 #include <algorithm>
+
+#include "shapes.h"
+#include "managers.h"
 
 constexpr int default_pen_width = 2;
 constexpr unsigned grid_width = 16;
