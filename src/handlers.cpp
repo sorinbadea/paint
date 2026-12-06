@@ -49,10 +49,9 @@ void DrawingCanvas::handleMouseReleaseEvent(const QPointF& position) {
     QPointF start_pos = m_position_mgr.getStartPos();
     QPointF current_pos = m_position_mgr.getCurrentPos();
     QPointF delta = current_pos - start_pos;
-    // check if the Shape is big enough or is a Text Shape
-    if (m_mode == ToolMode::Text || isShapeBigEnough(delta)) {
+    // check if the Shape is big enough
+    if (isShapeBigEnough(delta)) {
         // Store the new shape, including the text and the grouping
-        // qDebug() << "finalize shape !";
         this->finalizeShape(position);
     }
     else {
@@ -101,7 +100,7 @@ void DrawingCanvas::startDrawing(const QPointF& position) {
     case ToolMode::Text: {
         m_isDrawing = false;
         m_shape = std::make_unique<TextShape>(pencil);
-        openTextLineEditor(static_cast<TextShape*>(m_shape.get()), position);
+        this->openTextLineEditor(static_cast<TextShape*>(m_shape.get()), position);
         break;
     }
 

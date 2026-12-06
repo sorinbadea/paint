@@ -1,5 +1,6 @@
 
 #include "shapes.h"
+#include "helper.h"
 
 // ========================== POLYGON SHAPE ==========================
 PolygonShape::PolygonShape(const QPen &pen, const QBrush& brush)
@@ -9,12 +10,12 @@ PolygonShape::PolygonShape(const QPen &pen, const QBrush& brush)
 }
 
 void PolygonShape::draw(QPainter &painter) const {
-    painter.save();
-    painter.setPen(m_pen);
-    painter.setBrush(m_brush);
     if (m_points.isEmpty()) {
         return;
     }
+    painter.save();
+    painter.setPen(m_pen);
+    painter.setBrush(m_brush);
     painter.drawPolygon(m_points);
     painter.restore();
 }
@@ -23,7 +24,7 @@ std::unique_ptr<Shape> PolygonShape::clone() const {
     return std::make_unique<PolygonShape>(*this);
 }
 
-void PolygonShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
+void PolygonShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     // working assumption
     assert(shape_data.start.has_value());
     assert(shape_data.end.has_value());
@@ -35,45 +36,24 @@ void PolygonShape::draw(QPainter &painter, const ShapeData_t& shape_data) const 
     // Draw existing segments using drawPolyline
     painter.drawPolyline(m_points);
     painter.drawLine((*shape_data.points).last(), *shape_data.end);
-    // Highlight individual vertices with small circles
+    // Highlight individual polygon points with small circles
     painter.setPen(Qt::NoPen);
     painter.setBrush(Qt::red);
     for (const QPointF &pt : *shape_data.points) {
-        painter.drawEllipse(pt, 3, 3);
+        painter.drawEllipse(pt, 4, 4);
     }
     painter.restore();
 }
 
-void PolygonShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const {
+void PolygonShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.save();
     painter.setPen(m_shape_select_pencil);
     painter.setBrush(m_shape_select_brush);
     painter.drawPolygon(m_points);
-
-    QRectF frameRect = m_points.boundingRect();
-    const QPointF topCenter(frameRect.center().x(), frameRect.top());
-    const QPointF rightCenter(frameRect.right(), frameRect.center().y());
-    const QPointF bottomCenter(frameRect.center().x(), frameRect.bottom());
-    const QPointF leftCenter(frameRect.left(), frameRect.center().y());
-
-    const QPointF handleMidpoints[] = {
-        topCenter,
-        rightCenter,
-        bottomCenter,
-        leftCenter
-    };
-    if (draw_hooks == w_wo_hooks::w_hooks) {
-        painter.setPen(m_hook_pen);
-        painter.setBrush(m_hook_brush);
-        for (const QPointF& center : handleMidpoints) {
-            QRectF handleRect(
-                center.x() - handle_size / 2.0,
-                center.y() - handle_size / 2.0,
-                handle_size,
-                handle_size
-            );
-            painter.drawRect(handleRect);
-        }
+    
+    if (sc == ShapeCase::Selected) {
+        QRectF frameRect = m_points.boundingRect();
+        drawHandlers(painter, frameRect, m_hook_pen, m_hook_brush);
     }
     painter.restore();
 }
@@ -161,6 +141,7 @@ void PolygonShape::resizeShape(const QPointF& startPoint, const QPointF& endPoin
             newRect.setRight(origRect.right() + rightEnlarge);
             break;
         default:
+            qDebug() << "Weird, unknown handle!";
             return;
     }
 
@@ -209,7 +190,7 @@ HandlePosition PolygonShape::hookTest(const QPointF& pt) const {
     const QPointF leftCenter(frameRect.left(), frameRect.center().y());
 
     // Optional padding (in pixels) to make small handles easier to hit/click
-    const qreal total_size = handle_size + (hit_padding * 2.0);
+    const qreal total_size = Parameters::handle_size + Parameters::hit_padding;
     auto makeHitRect = [total_size](const QPointF& center) {
         return QRectF(
             center.x() - total_size / 2.0,

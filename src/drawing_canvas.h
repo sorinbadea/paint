@@ -17,14 +17,9 @@ constexpr int default_pen_width = 2;
 constexpr unsigned grid_width = 16;
 constexpr qreal clone_x_offset = 10.0;
 constexpr qreal clone_y_offset = 10.0;
-const std::vector<int> preset_widths = {1, 2, 3, 4, 5, 7, 9, 11, 12};
+const std::vector<int> preset_widths = {1, 2, 3, 4, 5, 7, 9, 12, 16, 21, 27};
 constexpr qreal text_width = 100.0;
 constexpr qreal text_height = 30.0;
-
-// -------------------------------------------------------------
-// 3. CANVAS WIDGET
-// -------------------------------------------------------------
-enum class ToolMode { Line, Circle,  Rectangle, Polygon, Arc, Text, Select, Group, None};
 
 class DrawingCanvas : public QWidget {
     Q_OBJECT
@@ -131,6 +126,7 @@ private:
     QColor       m_brush_color;
     QBrush       m_select_brush;
     QBrush       m_grouping_brush;
+    QPen         m_drawing_pen;
     Qt::PenStyle m_pen_style;
 
     // zoom factor, <1 zoom in, >1 zoom out

@@ -7,6 +7,7 @@ TextShape::TextShape(const QPen &pen) :
     m_font = QFont("Arial", 15, true);
     m_rotation_angle = 0.0;
     m_color = pen.color();
+    m_draw_circle = false;
 }
 
 void TextShape::draw(QPainter &painter) const {
@@ -21,7 +22,7 @@ void TextShape::draw(QPainter &painter) const {
     painter.restore();
 }
 
-void TextShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
+void TextShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     painter.save();
     QPointF pivot = m_rect.center();
     painter.translate(pivot);
@@ -33,8 +34,7 @@ void TextShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
     painter.restore();
 }
 
-void TextShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const {
-
+void TextShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.save();
     QPointF pivot = m_rect.center();
     painter.translate(pivot);
@@ -44,34 +44,18 @@ void TextShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const
     // draw the text first
     painter.setPen(m_shape_select_pencil);
     painter.setFont(m_font);
-    if (draw_hooks == w_wo_hooks::w_hooks) {
-        painter.drawRect(m_rect);
-    }
     painter.drawText(m_rect, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_text);
 
-    if (draw_hooks == w_wo_hooks::w_hooks) {
-        const double handleRadius = 5.0;
-        const double gap = 5.0;
-
+    if (sc == ShapeCase::Selected) {
+        QPointF point = QPointF(m_rect.right() + Parameters::hookGap, m_rect.top() - Parameters::hookGap);
+        drawRectHandle(painter, point, Qt::blue, "Hook");
+    }
+    if (m_draw_circle) {
         // --- Rotation circle ----
-        // Radius = distance from the center to a corner (half the diagonal)
-        const double rotRadius = std::hypot(m_rect.width(), m_rect.height()) / 2.0;
-
-        QPen circlePen(Qt::blue, 1.5, Qt::DashLine);
-        circlePen.setCosmetic(true);          // stays 1 px regardless of zoom
-        painter.setPen(circlePen);
+        const double rotation_Radius = std::hypot(m_rect.width(), m_rect.height()) / 2.0;
+        painter.setPen(m_circle_pen);
         painter.setBrush(Qt::NoBrush);        // outline only
-        painter.drawEllipse(pivot, rotRadius, rotRadius);
-
-        // --- Hooks ---
-        QPointF leftCenter(m_rect.left()  - gap - handleRadius, m_rect.center().y());
-        QPointF rightCenter(m_rect.right() + gap + handleRadius, m_rect.center().y());
-
-        QPen hookPen(Qt::red, 1.5, Qt::SolidLine);
-        painter.setBrush(Qt::red);
-        painter.setPen(hookPen);
-        painter.drawEllipse(leftCenter, handleRadius, handleRadius);
-        painter.drawEllipse(rightCenter, handleRadius, handleRadius);
+        painter.drawEllipse(pivot, rotation_Radius, rotation_Radius);
     }
     painter.restore();
 }
@@ -93,8 +77,16 @@ void TextShape::deserialize(QDataStream &in) {
     in >> m_rect >> m_text >> m_color >> m_font >> foo >> m_rotation_angle;
 }
 
-bool TextShape::contains(const QPointF &point) const{
-    return m_rect.contains(point);
+bool TextShape::contains(const QPointF &point) const {
+    // take into account the rotation angle when checking
+    // if the user clicks on the text shape
+    bool ok = false;
+    const QTransform inv = rotationTransform().inverted(&ok);
+    if (!ok)
+        return false;
+
+    const QPointF local = inv.map(point);
+    return m_rect.normalized().contains(local);
 }
 
 void TextShape::addPoint(const QPointF& p) {
@@ -132,12 +124,17 @@ void TextShape::moveRelative(const QPointF &delta) {
 }
 
 void TextShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
-
-    QPointF center = m_rect.center();
-    QPointF start =  startPoint - center;
-    QPointF current = endPoint - center;
-    double deltaDegrees = computeRotationAngle(start, current);
-    setRotationAngle(deltaDegrees);
+    QPointF start, center, current;
+    if (hp == HandlePosition::RotationHook) {
+        center = m_rect.center();
+        start = startPoint - center;
+        current = endPoint - center;
+        double deltaDegrees = computeRotationAngle(start, current);
+        setRotationAngle(deltaDegrees);
+    }
+    else {
+        qDebug() << "Weird, unknown handle!";
+    }
 }
 
 void TextShape::zoomInOut(const qreal& factor) {
@@ -151,54 +148,24 @@ void TextShape::zoomInOut(const qreal& factor) {
 }
 
 HandlePosition TextShape::hookTest(const QPointF& pt) const {
-
-    constexpr qreal kHookRadius    = 5.0;  // must match draw()
-    constexpr qreal kHookGap       = 5.0;  // gap between rect edge and ellipse edge
-    constexpr qreal kHookTolerance = 4.0;  // extra pixels to make clicking easier
-
-    const qreal hitRadius = kHookRadius + kHookTolerance;
-    const qreal maxDistanceSquared = hitRadius * hitRadius;
-
-    // Replicate the rotation matrix used in draw()
-    const QPointF pivot = m_rect.center();
-    QTransform transform;
-    transform.translate(pivot.x(), pivot.y());
-    transform.rotate(m_rotation_angle);
-    transform.translate(-pivot.x(), -pivot.y());
-
-    // World -> local shape coordinates
-    bool invertible = false;
-    const QTransform inverted = transform.inverted(&invertible);
-    if (!invertible) {
+    // bring the click into the unrotated rectangle space
+    bool ok = false;
+    m_draw_circle = false;
+    const QTransform inv = rotationTransform().inverted(&ok);
+    if (!ok)
         return HandlePosition::None;
+    const QPointF local = inv.map(pt);
+    const QRectF hook_rect(m_rect.right() + Parameters::hookGap,
+                           m_rect.top()   - Parameters::hookGap,
+                           Parameters::rotation_handle,
+                           Parameters::rotation_handle);
+    auto tol = Parameters::hookTolerance;
+    if (hook_rect.adjusted(-tol, -tol, tol, tol).contains(local)) {
+        m_draw_circle = true;
+        return HandlePosition::RotationHook;
     }
-    const QPointF localPt = inverted.map(pt);
 
-    auto distanceSquared = [](const QPointF& p1, const QPointF& p2) -> qreal {
-        const qreal dx = p1.x() - p2.x();
-        const qreal dy = p1.y() - p2.y();
-        return dx * dx + dy * dy;
-    };
-
-    // Same centers as draw(): pushed outward by gap + radius
-    const qreal offset = kHookGap + kHookRadius;
-    const QPointF leftCenter (m_rect.left()  - offset, m_rect.center().y());
-    const QPointF rightCenter(m_rect.right() + offset, m_rect.center().y());
-
-    if (distanceSquared(localPt, leftCenter) <= maxDistanceSquared) {
-        return HandlePosition::StartPoint;
-    }
-    if (distanceSquared(localPt, rightCenter) <= maxDistanceSquared) {
-        return HandlePosition::EndPoint;
-    }
     return HandlePosition::None;
-}
-
-QRectF TextShape::getHandleRect(const QPointF& center) const {
-    return QRectF(center.x() - handle_size / 2.0,
-        center.y() - handle_size / 2.0,
-        handle_size,
-        handle_size);
 }
 
 void TextShape::setRotationAngle(const double& rotation_angle) {
@@ -207,4 +174,13 @@ void TextShape::setRotationAngle(const double& rotation_angle) {
         m_rotation_angle -= 360.0;
     else if (m_rotation_angle < 0.0)
         m_rotation_angle += 360.0;
+}
+
+QTransform TextShape::rotationTransform() const {
+    const QPointF c = m_rect.center();
+    QTransform t;
+    t.translate(c.x(), c.y());
+    t.rotate(m_rotation_angle);
+    t.translate(-c.x(), -c.y());
+    return t;
 }

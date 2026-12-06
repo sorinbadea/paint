@@ -171,13 +171,40 @@ void MainWindow::createToolbars() {
     // Left toolbar, Pen and Brush pickers
     //-------------------------------------
     assert(m_canvas);
-    left_toolbar = std::make_unique<QToolBar>("Pencils", this);
-    addToolBar(left_toolbar.get());
+    QToolBar* left_toolbar = new QToolBar("Pencils", this);
+    addToolBar(left_toolbar);
     left_toolbar->setMovable(false);
-    left_toolbar->setCursor(Qt::ArrowCursor);
-    addToolBar(Qt::LeftToolBarArea, left_toolbar.get());
+    left_toolbar->setStyleSheet(R"(
+        QToolBar {
+            spacing: 4px;
+            padding: 2px;
+        }
+        QToolButton {
+            border: 1px solid transparent;
+            border-radius: 4px;
+            padding: 4px;
+            background: transparent;
+        }
+        QToolButton:hover {
+            background: #97f0fa;
+            border: 1px solid #9fc4e8;
+        }
+        QToolButton:pressed {
+            background: #bcd8f2;
+        }
+        QToolButton:checked {
+            background: #3b82f6;        /* strong selected color */
+            border: 1px solid #1d4ed8;
+            color: white;                 /* text-only buttons */
+        }
+        QToolButton:checked:hover {
+            background: #2563eb;
+        }
+    )");
+
+    addToolBar(Qt::LeftToolBarArea, left_toolbar);
     // Drawing color picker
-    colorPick(left_toolbar.get(), "Pen Color", createPencilIcon, Qt::white, [this](const QColor& c) {
+    colorPick(left_toolbar, "Pen Color", createPencilIcon, Qt::white, [this](const QColor& c) {
         drawing_properties_t data;
         data.line_color = c;
         m_canvas->setDrawingProperties(data);
@@ -185,7 +212,7 @@ void MainWindow::createToolbars() {
     });
 
     // Brush color picker
-    colorPick(left_toolbar.get(), "Brush Color", createBrushIcon, Qt::white, [this](const QColor& c) {
+    colorPick(left_toolbar, "Brush Color", createBrushIcon, Qt::white, [this](const QColor& c) {
         drawing_properties_t data;
         data.brush_color = c;
         m_canvas->setDrawingProperties(data);
@@ -194,7 +221,7 @@ void MainWindow::createToolbars() {
     // Pen width picker
     auto drawing_color = m_canvas->getDrawingColor();
     m_pen_width_action = penWidthPickMenu(
-        left_toolbar.get(), 
+        left_toolbar, 
         "Pen Width", 
         // Capture drawing_color by value so icon_creator matches std::function<QIcon(int)>
         [drawing_color](int w) { 
@@ -212,8 +239,8 @@ void MainWindow::createToolbars() {
 
     // top tool bar, Line, Circle, Rectangle, Polygon and Select actions
     //------------------------------------------------------------------
-    top_toolbar = std::make_unique<QToolBar>("Shape Tools", this);
-    addToolBar(top_toolbar.get());
+    QToolBar* top_toolbar = new QToolBar("Shape Tools", this);
+    addToolBar(top_toolbar);
     top_toolbar->setMovable(false);
     QActionGroup *toolGroup = new QActionGroup(this);
     top_toolbar->setStyleSheet(R"(
@@ -228,7 +255,7 @@ void MainWindow::createToolbars() {
             background: transparent;
         }
         QToolButton:hover {
-            background: #e6f0fa;
+            background: #97f0fa;
             border: 1px solid #9fc4e8;
         }
         QToolButton:pressed {
@@ -244,7 +271,7 @@ void MainWindow::createToolbars() {
         }
     )");
 
-    addToolBar(Qt::TopToolBarArea, top_toolbar.get());
+    addToolBar(Qt::TopToolBarArea, top_toolbar);
     top_toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
     // 1. Add Line Action with custom icon

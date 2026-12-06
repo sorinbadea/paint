@@ -1,4 +1,5 @@
 #include "shapes.h"
+#include "helper.h"
 
 // ========================== RECTANGLE SHAPE ==========================
 RectangleShape::RectangleShape(const QRectF &rectangle, const QPen &pen, const QBrush& brush)
@@ -6,59 +7,64 @@ RectangleShape::RectangleShape(const QRectF &rectangle, const QPen &pen, const Q
         m_rectangle = m_rectangle.normalized();
         m_pen.setJoinStyle(Qt::MiterJoin); // for sharp corners
         m_pen.setMiterLimit(10);
-    }
+        m_rotation_angle = 0.0;
+        m_display_circle = false;
+}
 
 void RectangleShape::draw(QPainter &painter) const {
     painter.save();
+    // rotate the rectangle, if necessary
+    QPointF pivot = m_rectangle.center();
+    painter.translate(pivot);
+    painter.rotate(m_rotation_angle);
+    painter.translate(-pivot);
     painter.setPen(m_pen);
     painter.setBrush(m_brush);
     painter.drawRect(m_rectangle);
     painter.restore();
 }
 
-void RectangleShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
+void RectangleShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     // working assumption
     assert(shape_data.start.has_value());
     assert(shape_data.end.has_value());
     painter.save();
-
     QRectF rect(*shape_data.start, *shape_data.end);
-    rect = rect.normalized();
+    // rotate the rectangle, if necessary
+    QPointF pivot = rect.center();
+    painter.translate(pivot);
+    painter.rotate(m_rotation_angle);
+    painter.translate(-pivot);
     painter.setPen(shape_data.pencil);
     painter.setBrush(shape_data.brush);
     painter.drawRect(rect);
     painter.restore();
 }
 
-QRectF RectangleShape::getHandleRect(const QPointF& center) const {
-    return QRectF(center.x() - handle_size / 2.0,
-        center.y() - handle_size / 2.0,
-        handle_size,
-        handle_size);
-}
-
-void RectangleShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const {
+void RectangleShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.save();
+    // rotate the rectangle, if necessary
+    QPointF pivot = m_rectangle.center();
+    painter.translate(pivot);
+    painter.rotate(m_rotation_angle);
+    painter.translate(-pivot);
     painter.setPen(m_shape_select_pencil);
     painter.setBrush(m_shape_select_brush);
     painter.drawRect(m_rectangle);
-    if (draw_hooks == w_wo_hooks::w_hooks) {
-        const QPointF topCenter(m_rectangle.center().x(), m_rectangle.top());
-        const QPointF bottomCenter(m_rectangle.center().x(), m_rectangle.bottom());
-        const QPointF leftCenter(m_rectangle.left(), m_rectangle.center().y());
-        const QPointF rightCenter(m_rectangle.right(), m_rectangle.center().y());
-        const QPointF handleCenters[] = {
-            topCenter,
-            bottomCenter,
-            leftCenter,
-            rightCenter
-        };
-        painter.setPen(m_hook_pen);
-        painter.setBrush(m_hook_brush);
+
+    if (sc == ShapeCase::Selected) {
         // draw hooking points around the shape
-        for (const QPointF& handle : handleCenters) {
-            painter.drawRect(getHandleRect(handle));
+        drawHandlers(painter, m_rectangle, m_hook_pen, m_hook_brush);
+        // --- Rotation circle ----
+        if (m_display_circle) {
+            const double radius = std::hypot(m_rectangle.width(), m_rectangle.height()) / 2.0;
+            painter.setPen(m_circle_pen);
+            painter.setBrush(Qt::NoBrush);        // outline only
+            painter.drawEllipse(m_rectangle.center(), radius, radius);
         }
+        // draw the blue handle for rotation
+        QPointF point = QPointF(m_rectangle.right() + Parameters::hookGap, m_rectangle.top() - Parameters::hookGap);
+        drawRectHandle(painter, point, Qt::blue, "Hook");
     }
     painter.restore();
 }
@@ -124,6 +130,8 @@ void RectangleShape::moveRelative(const QPointF &delta) {
 }
 
 void RectangleShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
+    double deltaDegrees;
+    QPointF start, center, current;
     QPointF delta = endPoint - startPoint;
     // AI generated and adapted code
     qreal topEnlarge    = -delta.y(); // Moving UP (-y) ENLARGES top
@@ -132,22 +140,39 @@ void RectangleShape::resizeShape(const QPointF& startPoint, const QPointF& endPo
     qreal rightEnlarge  =  delta.x(); // Moving RIGHT (+x) ENLARGES right
 
     switch (hp) {
-        case TopCenter:
+        case HandlePosition::TopCenter:
             // Moving mouse up (-delta.y) moves top higher
             m_rectangle.setTop(m_rectangle.top() - topEnlarge);
             break;
-        case BottomCenter:
+        case HandlePosition::BottomCenter:
             m_rectangle.setBottom(m_rectangle.bottom() + bottomEnlarge);
             break;
-        case LeftCenter:
+        case HandlePosition::LeftCenter:
             m_rectangle.setLeft(m_rectangle.left() - leftEnlarge);
             break;
-        case RightCenter:
+        case HandlePosition::RightCenter:
             m_rectangle.setRight(m_rectangle.right() + rightEnlarge);
             break;
-        default:
+        case HandlePosition::RotationHook:
+            center = m_rectangle.center();
+            start = startPoint - center;
+            current = endPoint - center;
+            deltaDegrees = computeRotationAngle(start, current);
+            setRotationAngle(deltaDegrees);
+            // qDebug() << "====> Rotation angle" << deltaDegrees;
             break;
+        default:
+            qDebug() << "Weird, unknown handle!";
+            return;
     }
+}
+
+void RectangleShape::setRotationAngle(const double& rotation_angle) {
+    m_rotation_angle += rotation_angle;
+    if (m_rotation_angle >= 360.0)
+        m_rotation_angle -= 360.0;
+    else if (m_rotation_angle < 0.0)
+        m_rotation_angle += 360.0;
 }
 
 void RectangleShape::zoomInOut(const qreal& factor) {
@@ -161,7 +186,15 @@ void RectangleShape::zoomInOut(const qreal& factor) {
 // Rectangle hook checker
 HandlePosition RectangleShape::hookTest(const QPointF& pt) const {
     // AI generated and adapted code
-    const qreal tolerance = handle_size / 2.0 + hit_padding;
+    m_display_circle = false;
+    const qreal tolerance = Parameters::handle_size / 2.0 + Parameters::hit_padding;
+
+    // bring the click into the unrotated rectangle space
+    bool ok = false;
+    const QTransform inv = rotationTransform().inverted(&ok);
+    if (!ok)
+        return HandlePosition::None;
+    const QPointF local = inv.map(pt);
 
     auto isNear = [](const QPointF& p1, const QPointF& p2, qreal tol) {
         return QRectF(p2.x() - tol, p2.y() - tol, tol * 2.0, tol * 2.0).contains(p1);
@@ -173,15 +206,47 @@ HandlePosition RectangleShape::hookTest(const QPointF& pt) const {
     const QPointF leftCenter(m_rectangle.left(), m_rectangle.center().y());
     const QPointF rightCenter(m_rectangle.right(), m_rectangle.center().y());
 
-    // 1. Check Edge-Center Handles Only
-    if (isNear(pt, topCenter, tolerance))
+    if (isNear(local, topCenter, tolerance))
         return HandlePosition::TopCenter;
-    else if (isNear(pt, bottomCenter, tolerance))
+    else if (isNear(local, bottomCenter, tolerance))
         return HandlePosition::BottomCenter;
-    else if (isNear(pt, leftCenter, tolerance))
+    else if (isNear(local, leftCenter, tolerance))
         return HandlePosition::LeftCenter;
-    else if (isNear(pt, rightCenter, tolerance))
+    else if (isNear(local, rightCenter, tolerance))
         return HandlePosition::RightCenter;
+    else if (markerContainsLocal(local)) {
+        // enable circle show when selecting the rotation hook
+        m_display_circle = true;
+        return HandlePosition::RotationHook;
+    }
     else
         return HandlePosition::None;
 }
+
+QRectF RectangleShape::markerRect() const {
+    return QRectF(m_rectangle.right() + Parameters::hookGap, 
+    m_rectangle.top() - Parameters::hookGap,Parameters::rotation_handle, Parameters::rotation_handle);
+}
+
+bool RectangleShape::markerContainsLocal(const QPointF& local) const
+{
+    const qreal tol = Parameters::select_tolerance;
+    return markerRect().adjusted(-tol, -tol, tol, tol).contains(local);
+}
+
+bool RectangleShape::markerContains(const QPointF& point) const
+{
+    bool ok = false;
+    const QTransform inv = rotationTransform().inverted(&ok);
+    return ok && markerContainsLocal(inv.map(point));
+}
+
+QTransform RectangleShape::rotationTransform() const {
+    const QPointF c = m_rectangle.center();
+    QTransform t;
+    t.translate(c.x(), c.y());
+    t.rotate(m_rotation_angle);
+    t.translate(-c.x(), -c.y());
+    return t;
+}
+

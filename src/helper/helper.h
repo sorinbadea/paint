@@ -1,7 +1,7 @@
 #ifndef HELPER_H
 #define HELPER_H
 
-#include "drawing_canvas.h"
+#include "shapes.h"
 
 /*
     returns true if one of the 4 surounding hooks is clicked
@@ -39,5 +39,20 @@ bool isShapeBigEnough(const QPointF& delta);
 */
 bool isPolygonInsideRect(const QPolygonF &polygon, const QRectF &rectangle);
 
+/*
+    computes a rectangle around a QPointF
+*/
+QRectF getHandleRect(const QPointF& center);
+
+/*
+    Draw the rectangle handlers (hooks) around a shape
+*/
+void drawHandlers(QPainter& painter, const QRectF& rectangle, const QPen& pen, const QBrush& brush);
+
+void drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label);
+
+void drawCircleHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label);
+
 #endif
+
 

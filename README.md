@@ -9,7 +9,7 @@ It allows the following operations:
   - select and drag the shape
   - resize vertically or horizontally by pulling one of the 4 hooks
     (works for Circle/Ellipse, Rectangle and Polygon)
-  - rotate the Text, Arc and Line shape
+  - rotate the Text, Arc, Rectangle and Line shape
   - for the Arc shape change the arc opening degree by pulling the blue dot
     (the same action for the Line shape it allows to rotate the line)
   - ZoomIn ZoomOut the shape using the mouse wheel
@@ -32,5 +32,24 @@ It allows the following operations:
 Remark:
 -some parts of the code were written using Google Gemini AI
 
-![App Screenshot](./screenshots/Screenshot2.png)
+![App Screenshot](./screenshots/screenshot2.png)
+
+Clock
+![App Screenshot](./screenshots/screenshot3.png)
+
+Rectangle
+![App Screenshot](./screenshots/screenshot4.png)
+
+Line
+![App Screenshot](./screenshots/screenshot5.png)
+
+Polygon
+![App Screenshot](./screenshots/screenshot6.png)
+
+Arc
+![App Screenshot](./screenshots/screenshot7.png)
+
+Text
+![App Screenshot](./screenshots/screenshot8.png)
+
 

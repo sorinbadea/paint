@@ -2,67 +2,45 @@
 #include "helper.h"
 
 // ========================== ARC SHAPE ==========================
-
-namespace {
-    constexpr qreal kHookRadius    = 5.0;  // circle radius (matches draw)
-    constexpr qreal kHookGap       = 4.0;  // gap between line end and circle edge
-    constexpr qreal kHookTolerance = 3.0;  // extra pixels to make clicking easier
-}
-
 ArcShape::ArcShape(const QPen &pen, const QBrush& brush)
     : Shape(pen, brush), m_sweep(180.0) {
 }
-
-void ArcShape::drawCircleHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label) const {
-    painter.setBrush(color);
-    painter.setPen(QPen(Qt::white, 2.5));
-    painter.drawEllipse(pt, handle_size, handle_size);
-}
-
-void ArcShape::drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label) const {   
-    painter.setBrush(color);
-    painter.setPen(QPen(Qt::white, 2.5));
-    painter.drawRect(QRectF(pt, QSizeF(14, 14)));
-}
-
 
 std::unique_ptr<Shape> ArcShape::clone() const {
     return std::make_unique<ArcShape>(*this);
 }
 
-void ArcShape::drawArc(QPainter &painter, const QPen& pencil, DrawingMode dm) const {
+void ArcShape::drawArc(QPainter &painter, const QPen& pencil, ShapeCase sc) const {
 
-    const QLineF chord(m_startPoint, m_endPoint);
-    const qreal d = chord.length();
+    const QLineF line(m_startPoint, m_endPoint);
+    const qreal diameter = line.length();
 
-    if (qFuzzyIsNull(d)) {
+    if (qFuzzyIsNull(diameter)) {
         drawCircleHandle(painter, m_startPoint, Qt::black, "Start/End");
         return;
     }
 
     // get the arc center
-    m_center = chord.center();
-    QRectF bounds(0, 0, d, d);
-    bounds.moveCenter(m_center);
+    QRectF bounds(0, 0, diameter, diameter);
+    bounds.moveCenter(line.center());
     painter.setPen(pencil);
     painter.setBrush(Qt::NoBrush);
-    // shortest step from the current value, so it doesn't jump at 0/360
     painter.drawArc(bounds, qRound(startAngle() * 16), qRound(m_sweep * 16));
 
-    if (dm == DrawingMode::Drawing) {
+    if (sc == ShapeCase::Drawing) {
         painter.setPen(QPen(Qt::gray, 1, Qt::DashLine));
-        painter.drawLine(chord);
+        // draw the arc diameter
+        painter.drawLine(line);
         drawCircleHandle(painter, m_startPoint, Qt::red, "Start");
         drawCircleHandle(painter, m_endPoint, Qt::red, "End");
-        
     }
-    else if (dm == DrawingMode::Preview) {
-        // attach the hook point
+    else if (sc == ShapeCase::Selected) {
         painter.setPen(QPen(Qt::gray, 1, Qt::DashLine));
-        painter.drawLine(chord);
+        painter.drawLine(line);
         drawCircleHandle(painter, m_startPoint, Qt::red, "Start");
         drawCircleHandle(painter, m_endPoint, Qt::red, "End");
-        drawRectHandle(painter, hookPosition() - QPointF(7, 7), Qt::blue, "Hook");       
+        // include the rotation hook
+        drawRectHandle(painter, hookPosition(), Qt::blue, "Hook");
     }
 }
 
@@ -70,11 +48,11 @@ void ArcShape::draw(QPainter &painter) const {
     painter.save();
     painter.setPen(m_pen);
     painter.setBrush(m_brush);
-    drawArc(painter, m_pen, DrawingMode::Final);
+    drawArc(painter, m_pen, ShapeCase::Final);
     painter.restore();
 }
 
-void ArcShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
+void ArcShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     // working assumption
     assert(shape_data.start.has_value());
     assert(shape_data.end.has_value());
@@ -84,14 +62,13 @@ void ArcShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
     painter.setBrush(shape_data.brush);
     m_startPoint = *shape_data.start;
     m_endPoint = *shape_data.end;
-    drawArc(painter, shape_data.pencil, DrawingMode::Drawing);
+    drawArc(painter, shape_data.pencil, ShapeCase::Drawing);
     painter.restore();
 }
 
-void ArcShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const {
+void ArcShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.save();
-    painter.setPen(m_shape_select_pencil);
-    drawArc(painter, m_shape_select_pencil, DrawingMode::Preview);
+    drawArc(painter, m_shape_select_pencil, sc);
     painter.restore();
 }
 
@@ -108,28 +85,27 @@ void ArcShape::deserialize(QDataStream &in) {
 }
 
 bool ArcShape::contains(const QPointF &point) const {
-    constexpr qreal tolerance = 5.0;
     const QLineF chord(m_startPoint, m_endPoint);
     const QPointF center = chord.center();
     const qreal radius = chord.length() / 2.0;
 
     // Degenerate arc: start and end points coincide
     if (qFuzzyIsNull(radius))
-        return QLineF(m_startPoint, point).length() <= tolerance;
+        return QLineF(m_startPoint, point).length() <= Parameters::tolerance;
 
     const qreal arcStartAngle = startAngle();
 
-    // 1. Is the point within tolerance of one of the arc's ends?
+    // 1. Is the point within Parameters::tolerance of one of the arc's ends?
     const QPointF arcStart = center + QLineF::fromPolar(radius, arcStartAngle).p2();
     const QPointF arcEnd = center + QLineF::fromPolar(radius, arcStartAngle + m_sweep).p2();
 
-    if (QLineF(arcStart, point).length() <= tolerance ||
-        QLineF(arcEnd, point).length() <= tolerance)
+    if (QLineF(arcStart, point).length() <= Parameters::tolerance ||
+        QLineF(arcEnd, point).length() <= Parameters::tolerance)
         return true;
 
     // 2. Is it close enough to the circle?
     const QLineF ray(center, point);
-    if (std::abs(ray.length() - radius) > tolerance)
+    if (std::abs(ray.length() - radius) > Parameters::tolerance)
         return false;
 
     // 3. Is its angle inside the sweep?
@@ -191,12 +167,6 @@ void ArcShape::moveRelative(const QPointF &delta) {
     m_endPoint += delta;
 }
 
-qreal ArcShape::startAngle() const
-{
-    const QPointF center = QLineF(m_startPoint, m_endPoint).center();
-    return QLineF(center, m_startPoint).angle();
-}
-
 void ArcShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
     qDebug() << "resize shape, handle " << getHandleName(hp) <<  "sweep angle" << m_sweep << "start point" << startPoint << "endPoint" << endPoint;
     QPointF delta = endPoint - startPoint;
@@ -204,7 +174,7 @@ void ArcShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, c
         m_startPoint += delta;
     else if (hp == HandlePosition::EndPoint)
         m_endPoint += delta;
-    else if (hp == HandlePosition::ArcHook) {
+    else if (hp == HandlePosition::RotationHook) {
         m_center = QLineF(m_startPoint, m_endPoint).center();
         const qreal mouse = QLineF(m_center, endPoint).angle();
         const qreal current = startAngle() + m_sweep;
@@ -242,7 +212,7 @@ HandlePosition ArcShape::hookTest(const QPointF& clickPos) const {
     }
     // check the resize hook
     if (distSquared(clickPos, hookPosition()) <= maxDistSquared) {
-       return HandlePosition::ArcHook;
+       return HandlePosition::RotationHook;
     }
    return HandlePosition::None;
 }
@@ -252,4 +222,10 @@ QPointF ArcShape::hookPosition() const
     const QLineF chord(m_startPoint, m_endPoint);
     const qreal radius = chord.length() / 2.0 + 22.0;   // 22 px outside the arc
     return chord.center() + QLineF::fromPolar(radius, startAngle() + m_sweep).p2();
+}
+
+qreal ArcShape::startAngle() const
+{
+    const QPointF center = QLineF(m_startPoint, m_endPoint).center();
+    return QLineF(center, m_startPoint).angle();
 }

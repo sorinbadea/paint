@@ -7,7 +7,7 @@ bool hookSelected(const HandlePosition handle) {
         handle == HandlePosition::LeftCenter ||
         handle == HandlePosition::StartPoint ||
         handle == HandlePosition::EndPoint ||
-        handle == HandlePosition::ArcHook);
+        handle == HandlePosition::RotationHook);
 }
 
 bool oneShotShape(const ToolMode mode) {
@@ -78,7 +78,7 @@ QString getHandleName(const HandlePosition handle) {
         case HandlePosition::EndPoint:
             return QString("End Point");
             break;
-        case HandlePosition::ArcHook:
+        case HandlePosition::RotationHook:
             return QString("Arc Hook");
             break;
         default:
@@ -102,3 +102,52 @@ bool isPolygonInsideRect(const QPolygonF &polygon, const QRectF &rectangle) {
     }
     return true;
 }
+
+
+/*
+TODO, transform this into a class, painter has noting to do here
+*/
+QRectF getHandleRect(const QPointF& center) {
+    return QRectF(center.x() - Parameters::handle_size / 2.0,
+        center.y() - Parameters::handle_size / 2.0,
+        Parameters::handle_size,
+        Parameters::handle_size);
+}
+
+void drawHandlers(QPainter& painter, const QRectF& rectangle, const QPen& pen, const QBrush& brush) {
+    const QPointF topCenter(rectangle.center().x(), rectangle.top());
+    const QPointF bottomCenter(rectangle.center().x(), rectangle.bottom());
+    const QPointF leftCenter(rectangle.left(), rectangle.center().y());
+    const QPointF rightCenter(rectangle.right(), rectangle.center().y());
+    const QPointF handleCenters[] = {
+        topCenter,
+        bottomCenter,
+        leftCenter,
+        rightCenter
+    };
+    // draw hooking points around the shape
+    painter.setPen(pen);
+    painter.setBrush(brush);
+    for (const QPointF& center : handleCenters) {
+        QRectF handleRect(
+            center.x() - Parameters::handle_size/2,
+            center.y() - Parameters::handle_size/2,
+            Parameters::handle_size,
+            Parameters::handle_size
+        );
+        painter.drawRect(handleRect);
+    }
+}
+
+void drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label) {
+    painter.setBrush(color);
+    painter.setPen(QPen(Qt::white, 2.5));
+    painter.drawRoundedRect(QRectF(pt, QSizeF(Parameters::rotation_handle, Parameters::rotation_handle)),5.0,5.0);
+}
+
+void drawCircleHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label) {
+    painter.setBrush(color);
+    painter.setPen(QPen(Qt::white, 2.5));
+    painter.drawEllipse(pt, Parameters::handle_size, Parameters::handle_size);
+}
+

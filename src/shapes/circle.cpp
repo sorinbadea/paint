@@ -1,4 +1,5 @@
 #include "shapes.h"
+#include "helper.h"
 
 // ========================== CIRCLE SHAPE ==========================
 CircleShape::CircleShape(
@@ -18,7 +19,7 @@ void CircleShape::draw(QPainter &painter) const {
     }
 }
 
-void CircleShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
+void CircleShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     // working assumption
     assert(shape_data.radius.has_value());
     if (shape_data.radius > 0) {
@@ -30,41 +31,25 @@ void CircleShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
     }
 }
 
-void CircleShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const {
+void CircleShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     if (m_radius_x <= 0.0 || m_radius_y <= 0)
         return;
     painter.save();
-    // 1. Draw the circle outline / fill
+    // Draw the circle as selecetd
     painter.setPen(m_shape_select_pencil);
     painter.setBrush(m_shape_select_brush);
     painter.drawEllipse(m_center, m_radius_x, m_radius_y);
 
-    // 2. Compute the 4 handle midpoints on the circle perimeter
-    const QPointF topCenter(m_center.x(), m_center.y() - m_radius_y);
-    const QPointF rightCenter(m_center.x() + m_radius_x, m_center.y());
-    const QPointF bottomCenter(m_center.x(), m_center.y() + m_radius_y);
-    const QPointF leftCenter(m_center.x() - m_radius_x, m_center.y());
-
-    const QPointF handleMidpoints[] = {
-        topCenter,
-        rightCenter,
-        bottomCenter,
-        leftCenter
-    };
-
     // Draw small handle rectangles centered on each point
-    if (draw_hooks == w_wo_hooks::w_hooks) {
-        painter.setPen(m_hook_pen);
-        painter.setBrush(m_hook_brush);
-        for (const QPointF& center : handleMidpoints) {
-            QRectF handleRect(
-                center.x() - handle_size / 2.0,
-                center.y() - handle_size / 2.0,
-                handle_size,
-                handle_size
-            );
-            painter.drawRect(handleRect);
-        }
+    if (sc == ShapeCase::Selected) {
+        // 2. Compute the 4 handle midpoints on the circle perimeter
+        const QPointF topCenter(m_center.x(), m_center.y() - m_radius_y);
+        const QPointF rightCenter(m_center.x() + m_radius_x, m_center.y());
+        const QPointF bottomCenter(m_center.x(), m_center.y() + m_radius_y);
+        const QPointF leftCenter(m_center.x() - m_radius_x, m_center.y());
+        const QRectF rect(QPointF(leftCenter.x(), topCenter.y()),
+        QPointF(rightCenter.x(), bottomCenter.y()));
+        drawHandlers(painter, rect, m_hook_pen, m_hook_brush);
     }
     painter.restore();
 }
@@ -159,22 +144,22 @@ void CircleShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint
     
     switch (hp) {
         case HandlePosition::RightCenter: {
-            m_radius_x = qMax(min_radius, m_radius_x + delta.x() / 2.0);
+            m_radius_x = qMax(Parameters::min_radius, m_radius_x + delta.x() / 2.0);
             m_center.setX(startCenter.x() + (m_radius_x - startRadiusX));
             break;
         }
         case HandlePosition::LeftCenter: {
-            m_radius_x = qMax(min_radius, startRadiusX - delta.x() / 2.0);
+            m_radius_x = qMax(Parameters::min_radius, startRadiusX - delta.x() / 2.0);
             m_center.setX(startCenter.x() - (m_radius_x - startRadiusX));
             break;
         }
         case HandlePosition::TopCenter: {
-            m_radius_y = qMax(min_radius, startRadiusY - delta.y() / 2.0);
+            m_radius_y = qMax(Parameters::min_radius, startRadiusY - delta.y() / 2.0);
             m_center.setY(startCenter.y() - (m_radius_y - startRadiusY));
             break;
         }
         case HandlePosition::BottomCenter: {
-            m_radius_y = qMax(min_radius, startRadiusY + delta.y() / 2.0);
+            m_radius_y = qMax(Parameters::min_radius, startRadiusY + delta.y() / 2.0);
             m_center.setY(startCenter.y() + (m_radius_y - startRadiusY));
             break;
         }
@@ -200,7 +185,7 @@ HandlePosition CircleShape::hookTest(const QPointF& pt) const {
     const QPointF bottomCenter(m_center.x(), m_center.y() + m_radius_y);
     const QPointF leftCenter(m_center.x() - m_radius_x, m_center.y());
 
-    const qreal total_size = handle_size + (hit_padding * 2.0);
+    const qreal total_size = Parameters::handle_size + Parameters::hit_padding;
     auto makeHitRect = [total_size](const QPointF& center) {
         return QRectF(
             center.x() - total_size / 2.0,

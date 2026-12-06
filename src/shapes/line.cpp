@@ -1,32 +1,12 @@
 #include "shapes.h"
+#include "helper.h"
 
 // ========================== LINE SHAPE ==========================
-
-namespace {
-    constexpr qreal kHookRadius    = 5.0;  // circle radius (matches draw)
-    constexpr qreal kHookGap       = 4.0;  // gap between line end and circle edge
-    constexpr qreal kHookTolerance = 3.0;  // extra pixels to make clicking easier
-}
-
 LineShape::LineShape(const QLineF &line, const QPen &pen, const QBrush& brush)
-    : Shape(pen, brush), m_line(line) {
+    : Shape(pen, brush), m_line(line), m_draw_circle(false) {
         m_pen.setJoinStyle(Qt::MiterJoin); // for sharp corners
         m_pen.setMiterLimit(10);
     }
-
-QPointF LineShape::hookCenter(HandlePosition hp) const {
-    // Unit direction from the far end toward the end we extend past
-    QLineF ext = (hp == HandlePosition::StartPoint)
-        ? QLineF(m_line.p2(), m_line.p1())
-        : QLineF(m_line.p1(), m_line.p2());
-
-    if (ext.length() == 0.0) {
-        // Degenerate line: no direction, fall back to the point itself
-        return ext.p2();
-    }
-    ext.setLength(ext.length() + kHookRadius + kHookGap);
-    return ext.p2();
-}
 
 void LineShape::draw(QPainter &painter) const {
     painter.save();
@@ -41,7 +21,7 @@ void LineShape::draw(QPainter &painter) const {
     painter.restore();
 }
 
-void LineShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
+void LineShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     // working assumption
     assert(shape_data.start.has_value());
     assert(shape_data.end.has_value());
@@ -53,7 +33,7 @@ void LineShape::draw(QPainter &painter, const ShapeData_t& shape_data) const {
     painter.restore();
 }
 
-void LineShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const {
+void LineShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.save();
     painter.setPen(m_shape_select_pencil);
     painter.drawLine(m_line);
@@ -65,25 +45,33 @@ void LineShape::drawSelect(QPainter &painter, const w_wo_hooks draw_hooks) const
         drawBaseEndpoints(painter);
     }
 
-    if(draw_hooks == w_wo_hooks::w_hooks) {
-
+    if (m_draw_circle) {
         const QPointF pivot = m_line.center();   // midpoint of the line
-        // --- Rotation circle ---
-        const qreal rotRadius = m_line.length() / 2.0 + kHookGap + kHookRadius;
-        QPen circlePen(Qt::blue, 1.0, Qt::DashLine);
-        circlePen.setCosmetic(true);             // stays 1 px at any zoom
-        painter.setPen(circlePen);
+        // --- Rotation circle --- //
+        const qreal rotRadius = m_line.length()/2.0 + Parameters::hookGap;
+        painter.setPen(m_circle_pen);
         painter.setBrush(Qt::NoBrush);           // outline only, don't fill
         painter.drawEllipse(pivot, rotRadius, rotRadius);
-
-        // elipse shape hooks
-        painter.setPen(m_hook_pen);
-        painter.setBrush(m_hook_brush);
-        painter.drawEllipse(hookCenter(HandlePosition::StartPoint), kHookRadius, kHookRadius);
-        painter.drawEllipse(hookCenter(HandlePosition::EndPoint),   kHookRadius, kHookRadius);
     }
 
+    if(sc == ShapeCase::Selected) {
+        // rotation hook
+        drawRectHandle(painter, rotationHandlerPoint(), Qt::blue, "Hook");
+        // rectangle resize hooks
+        painter.setPen(m_hook_pen);
+        painter.setBrush(m_hook_brush);
+        drawCircleHandle(painter, hookCenter(HandlePosition::StartPoint), Qt::red, "Start");
+        drawCircleHandle(painter, hookCenter(HandlePosition::EndPoint), Qt::red, "Start");
+    }
     painter.restore();
+}
+
+QPointF LineShape::rotationHandlerPoint() const {
+    if (m_line.length() == 0.0)
+        return m_line.p2();                       // degenerate line: no direction
+    QLineF ext(m_line.p1(), m_line.p2());         // direction p1 -> p2
+    ext.setLength(ext.length() + 22.0);           // 22 px past p2
+    return ext.p2();
 }
 
 void LineShape::drawArrowWidhEndPoint(QPainter &painter) const {
@@ -117,9 +105,12 @@ void LineShape::drawArrowWidhEndPoint(QPainter &painter) const {
     arrowHead << p1 << wing1.p2() << wing2.p2();
 
     if (m_endpoint.endPoint == ArrowEndPoint::SolidArrow)
-        painter.setBrush(painter.pen().color()); // Fill the arrowhead with the current pen color
+        // Fill the arrowhead with the current pen color
+        painter.setBrush(painter.pen().color());
     else if (m_endpoint.endPoint == ArrowEndPoint::EmptyArrow)
+        // No fill
         painter.setBrush(Qt::white);
+    // draw the line tio, (an arrow))
     painter.drawPolygon(arrowHead);
     // draw the new line
     painter.drawLine(shortened);
@@ -127,14 +118,14 @@ void LineShape::drawArrowWidhEndPoint(QPainter &painter) const {
 }
 
 void LineShape::drawBaseEndpoints(QPainter &painter) const {
-    // 1. Save the current painter state
+    // Save the current painter state
     painter.save();
-    // 2. Move origin to p2 and rotate to match the line angle
+    // Move origin to p2 and rotate to match the line angle
     painter.translate(m_line.p2());
     painter.rotate(m_line.angle());
     qreal rectLength, rectWidth;
     rectLength = rectWidth = m_pen.width()* 2.3;
-    // 3. Center the rectangle on the point (p2):
+    // Center the rectangle on the point (p2):
     // - X-axis: -rectLength / 2.0 (straddles the point longitudinally)
     // - Y-axis: -rectWidth / 2.0 (straddles the line transversely)
     QRectF localRect(-rectLength / 2.0, -rectWidth / 2.0, rectLength, rectWidth);
@@ -192,15 +183,18 @@ void LineShape::deserialize(QDataStream &in) {
     }
 }
 
-bool LineShape::contains(const QPointF &point) const{
-    // verify if the point is on the line segment using 
-    // distance and length comparison
-    QLineF p1_to_p(m_line.p1(), point);
-    QLineF p_to_p2(point, m_line.p2());
-    qreal totalLength = m_line.length();
-    qreal splitLength = p1_to_p.length() + p_to_p2.length();
-    // Check if total length matches split length within tolerance
-    return std::abs(totalLength - splitLength) < EPSILON; // 1.0 is the epsilon for tolerance
+bool LineShape::contains(const QPointF &point) const {
+    const QPointF a  = m_line.p1();
+    const QPointF ab = m_line.p2() - a;
+    const qreal len2 = QPointF::dotProduct(ab, ab);
+    // Projection of the point onto the segment, clamped to [0, 1]
+    qreal t = 0.0;
+    if (len2 > 0.0)
+        t = qBound(qreal(0.0), QPointF::dotProduct(point - a, ab) / len2, qreal(1.0));
+    const QPointF d = point - (a + t * ab);   // vector to the closest point on the segment
+    const qreal tol = Parameters::select_tolerance;
+    // Compare squared distances to avoid a sqrt
+    return QPointF::dotProduct(d, d) <= tol * tol;
 }
 
 void LineShape::addPoint(const QPointF& p) {
@@ -258,6 +252,21 @@ void LineShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, 
             m_line.setP2(newP2);
             break;
         }
+        case HandlePosition::RotationHook: {
+            const QPointF c = m_line.center();
+            const qreal a0 = std::atan2(startPoint.y() - c.y(), startPoint.x() - c.x());
+            const qreal a1 = std::atan2(endPoint.y()   - c.y(), endPoint.x()   - c.x());
+            const qreal deltaDeg = qRadiansToDegrees(a1 - a0);
+
+            QTransform t;
+            t.translate(c.x(), c.y());
+            t.rotate(deltaDeg);                       // clockwise on screen, same as the painter
+            t.translate(-c.x(), -c.y());
+
+            m_line = QLineF(t.map(m_line.p1()), t.map(m_line.p2()));   // length unchanged
+            qDebug() << "line length"<< m_line.length();
+            break;
+        }
         default:
             qDebug() << "unknown handle position, weird..";
             break;
@@ -272,23 +281,54 @@ void LineShape::zoomInOut(const qreal& factor) {
     m_line.setP2(center + (m_line.p2() - center) * factor);
 }
 
-HandlePosition LineShape::hookTest(const QPointF& pt) const {
-    const qreal hitRadius = kHookRadius + kHookTolerance;
-    const qreal maxDistanceSquared = hitRadius * hitRadius;
+HandlePosition LineShape::hookTest(const QPointF& clickPos) const
+{
+    //AI generated
+    m_draw_circle = false;
+    const qreal tolerance = QApplication::startDragDistance() * 1.5;
+    const qreal maxDistSquared = tolerance * tolerance;
 
-    auto distanceSquared = [](const QPointF& a, const QPointF& b) -> qreal {
+    auto distSquared = [](const QPointF& a, const QPointF& b) -> qreal {
         const qreal dx = a.x() - b.x();
         const qreal dy = a.y() - b.y();
         return dx * dx + dy * dy;
     };
 
-    // Pick the closest circle if both are in range (very short lines)
-    const qreal d1 = distanceSquared(pt, hookCenter(HandlePosition::StartPoint));
-    const qreal d2 = distanceSquared(pt, hookCenter(HandlePosition::EndPoint));
+    const qreal dStart    = distSquared(clickPos, m_line.p1());
+    const qreal dEnd      = distSquared(clickPos, m_line.p2());
+    const qreal dRotation = distSquared(clickPos, rotationHandlerPoint());
 
-    if (d1 <= maxDistanceSquared && d1 <= d2) return HandlePosition::StartPoint;
-    if (d2 <= maxDistanceSquared)             return HandlePosition::EndPoint;
-    return HandlePosition::None;
+    // Pick the closest handle among those within range
+    HandlePosition best = HandlePosition::None;
+    qreal bestDist = maxDistSquared;
+
+    if (dStart <= bestDist) {
+        best = HandlePosition::StartPoint;
+        bestDist = dStart;
+    }
+    if (dEnd <= bestDist) {
+        best = HandlePosition::EndPoint;
+        bestDist = dEnd;
+    }
+    if (dRotation <= bestDist) {
+        best = HandlePosition::RotationHook;
+        m_draw_circle = true;
+        bestDist = dRotation;
+    }
+    return best;
 }
 
+QPointF LineShape::hookCenter(HandlePosition hp) const {
+    // Unit direction from the far end toward the end we extend past
+    QLineF ext = (hp == HandlePosition::StartPoint)
+        ? QLineF(m_line.p2(), m_line.p1())
+        : QLineF(m_line.p1(), m_line.p2());
+
+    if (ext.length() == 0.0) {
+        // Degenerate line: no direction, fall back to the point itself
+        return ext.p2();
+    }
+    ext.setLength(ext.length() + Parameters::hookRadius + Parameters::hookGap);
+    return ext.p2();
+}
 

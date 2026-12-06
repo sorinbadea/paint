@@ -13,6 +13,7 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
     m_brush_color(Qt::cyan),
     m_grouping_brush(QColor(100, 10, 0, 32)), // semi transparent brush
     m_select_brush(QBrush(Qt::darkGray, Qt::DiagCrossPattern)),
+    m_drawing_pen(QPen(m_selected_color, default_pen_width, Qt::DashLine)),
     m_position_mgr(PositionManager()),
     m_cursor_mgr(CursorManager(true)),
     m_pen_style(Qt::SolidLine) {
@@ -248,31 +249,43 @@ const unsigned& DrawingCanvas::getPenWidth() const {
 void DrawingCanvas::paintEvent(QPaintEvent *) {
     // allways create the QPainter object inside the paintEvent() method
     QPainter painter(this);
+    Q_ASSERT(painter.isActive());
     painter.setRenderHint(QPainter::Antialiasing);
-    paintGrid(painter, grid_width);     // Draw grid with 16px spacing
+    paintGrid(painter, grid_width);  // Draw grid with 16px spacing
 
     // draw what we have so far
     for (const auto &shape : m_shapes) {
         if (shape.get() == m_selected_shape)
-            // draw the selected Shape with hooks on the center
-            shape->drawSelect(painter, w_wo_hooks::w_hooks);
+            /*
+                The shape is selected;
+                Draw the selected Shape with hooks around;
+            */
+            shape->drawSelect(painter, ShapeCase::Selected);
         else {
             auto it = std::find(m_group_shapes.begin(), m_group_shapes.end(), shape.get()); 
-            // the shape is grouped, draw it specially but wo hooks
+            /*
+                the shape is grouped, draw it specially but without hooks
+            */
             if (it != m_group_shapes.end())
-                shape->drawSelect(painter, w_wo_hooks::wo_hooks);
+                shape->drawSelect(painter, ShapeCase::Grouped);
             else
-                // normal draw
+                /* 
+                    normal draw
+                */
                 shape->draw(painter);
         }
     }
-    // in case of grouping draw the rectangle group
+    /*
+        in case of grouping, draw the rectangle group
+    */
     if(m_shape && m_grouping) {
         m_shape->draw(painter);
     }
-    // Drawing mode
     else if (m_isDrawing && m_shape) {
-        // draw a preview, prepare the shape coordinates and colors for drawing     
+        /*
+            Drawing mode, use a special pencil/brush
+            draw a preview, prepare the shape coordinates and colors for drawing
+        */
         ShapeData_t previewData;
         QPointF start_pos = m_position_mgr.getStartPos();
         QPointF current_pos = m_position_mgr.getCurrentPos();
@@ -281,8 +294,7 @@ void DrawingCanvas::paintEvent(QPaintEvent *) {
         previewData.end = current_pos;
         previewData.radius = std::hypot(current_pos.x() - start_pos.x(), current_pos.y() - start_pos.y());
         previewData.points = m_shape->getPoints();
-        QPen pencil(QPen(m_selected_color, default_pen_width, Qt::DashLine));
-        previewData.pencil = pencil;
+        previewData.pencil = m_drawing_pen;
         previewData.brush = m_select_brush;
         m_shape->draw(painter, previewData);
     }
@@ -562,22 +574,25 @@ void DrawingCanvas::openTextLineEditor(TextShape* shape, const QPointF& position
     }
     m_active_text = new QLineEdit(this);
     QFont editFont = m_active_text->font();
-    editFont.setPointSize(14);
+    editFont.setPointSize(15);
     m_active_text->setFont(editFont);
-    shape->m_rect = QRectF(position, QSizeF(text_width, text_height));
-    m_active_text->setGeometry(shape->m_rect.toRect());
+    const qreal pad = Parameters::text_padding;
+    const QRectF text_frame = QRectF(position, QSizeF(text_width, text_height)).adjusted(-pad, -pad, pad, pad);
+    //const QRectF input_text = QRectF(position, QSizeF(text_width, text_height));
+    shape->m_rect = text_frame;
+    m_active_text->setGeometry(text_frame.toRect());
     m_active_text->setStyleSheet(
         "QLineEdit {"
-        "   color: blue;"
+        "   color: black;"
         "   background-color: white;"
-        "   border: 2px solid blue;"  // Correct order: width, style, color
-        "   padding: 2px 2px;"
+        "   border: 2px solid black;"  // Correct order: width, style, color
+        "   padding: 4px 4px;"
         "}"
     );
     m_active_text->installEventFilter(this);
     m_active_text->setFocus();
     m_active_text->show();
-    update(); // Redraw canvas to hide the shape
+    update(); // Redraw canvas
 }
 
 bool DrawingCanvas::eventFilter(QObject *watched, QEvent *event) {

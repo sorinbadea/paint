@@ -7,7 +7,8 @@ Shape::Shape(QPen pen, QBrush brush) :
     m_shape_select_brush(QBrush(Qt::darkGray, Qt::DiagCrossPattern)),
     m_shape_select_pencil(QPen(Qt::darkYellow, 2, Qt::DashLine)),
     m_hook_pen(QPen(Qt::blue, 2.5, Qt::SolidLine)),
-    m_hook_brush(QBrush(Qt::white, Qt::SolidPattern)) {
+    m_hook_brush(QBrush(Qt::white, Qt::SolidPattern)),
+    m_circle_pen(QPen(Qt::gray, 1.5, Qt::DashLine)) {
 }
 
 void Shape::toolHint(const QPoint &point, const QString& explanation) {
