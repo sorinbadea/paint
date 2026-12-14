@@ -90,10 +90,10 @@ QPolygonF CircleShape::getPoints() {
         to evaluate if the selection zone overlaps a circle
     */
     QPolygonF polygon;
-    unsigned int segments = 32;
+    unsigned segments = 32;
     polygon.reserve(segments);
     qreal angleStep = (2.0 * M_PI) / segments;
-    for (int i = 0; i < segments; ++i) {
+    for (unsigned i = 0; i < segments; ++i) {
         qreal angle = i * angleStep;
         qreal x = m_center.x() + m_radius_x * qCos(angle);
         qreal y = m_center.y() + m_radius_y * qSin(angle);
@@ -103,6 +103,7 @@ QPolygonF CircleShape::getPoints() {
 }
 
 void CircleShape::addPoint(const QPointF& p) {
+    Q_UNUSED(p);
 }
 
 void CircleShape::setShapeData(const ShapeData_t& shape_data) {
@@ -205,4 +206,8 @@ HandlePosition CircleShape::hookTest(const QPointF& pt) const {
         return HandlePosition::LeftCenter;
     else
         return HandlePosition::None;
+}
+
+void CircleShape::setRotationHook(const bool is_selected) {
+    Q_UNUSED(is_selected);
 }

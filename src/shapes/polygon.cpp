@@ -7,6 +7,7 @@ PolygonShape::PolygonShape(const QPen &pen, const QBrush& brush)
     : Shape(pen, brush) {
         m_pen.setJoinStyle(Qt::MiterJoin); // for sharp corners
         m_pen.setMiterLimit(10);
+        m_rotation_angle = 0.0;
 }
 
 void PolygonShape::draw(QPainter &painter) const {
@@ -14,6 +15,11 @@ void PolygonShape::draw(QPainter &painter) const {
         return;
     }
     painter.save();
+    // rotate the canvas if necessary
+    const QPointF pivot = m_points.boundingRect().center();
+    painter.translate(pivot);
+    painter.rotate(m_rotation_angle);
+    painter.translate(-pivot);
     painter.setPen(m_pen);
     painter.setBrush(m_brush);
     painter.drawPolygon(m_points);
@@ -29,7 +35,6 @@ void PolygonShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     assert(shape_data.start.has_value());
     assert(shape_data.end.has_value());
     assert(shape_data.points.has_value());
-
     painter.save();
     painter.setPen(shape_data.pencil);
     painter.setBrush(shape_data.brush);
@@ -47,13 +52,28 @@ void PolygonShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
 
 void PolygonShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.save();
+    QPointF pivot = m_points.boundingRect().center();
+    painter.translate(pivot);
+    painter.rotate(m_rotation_angle);
+    painter.translate(-pivot);
     painter.setPen(m_shape_select_pencil);
     painter.setBrush(m_shape_select_brush);
     painter.drawPolygon(m_points);
     
     if (sc == ShapeCase::Selected) {
         QRectF frameRect = m_points.boundingRect();
+        // draw resize handlers
         drawHandlers(painter, frameRect, m_hook_pen, m_hook_brush);
+        // --- Rotation circle ----
+        if (m_display_circle) {
+            const double radius = std::hypot(frameRect.width(), frameRect.height()) / 2.0;
+            painter.setPen(m_circle_pen);
+            painter.setBrush(Qt::NoBrush);        // outline only
+            painter.drawEllipse(frameRect.center(), radius, radius);
+        }
+        // draw rotation hook
+        QPointF point = QPointF(frameRect.right() + Parameters::hookGap, frameRect.top() - Parameters::hookGap);
+        drawRectHandle(painter, point, Qt::blue, "Hook");
     }
     painter.restore();
 }
@@ -83,6 +103,7 @@ QPolygonF PolygonShape::getPoints() {
 }
 
 void PolygonShape::setShapeData(const ShapeData_t& shape_data) {
+    Q_UNUSED(shape_data);
 }
 
 void PolygonShape::setDrawingProperties(const drawing_properties_t& data) {
@@ -108,63 +129,63 @@ void PolygonShape::moveRelative(const QPointF &delta) {
 }
 
 void PolygonShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
-    QPointF delta = endPoint - startPoint;
     // AI generated and adapted code
     if (m_points.isEmpty())
         return;
-
-    // 1. Calculate enlarge amounts from delta
-    qreal topEnlarge    = -delta.y(); // Moving UP (-y) ENLARGES top
-    qreal bottomEnlarge =  delta.y(); // Moving DOWN (+y) ENLARGES bottom
-    qreal leftEnlarge   = -delta.x(); // Moving LEFT (-x) ENLARGES left
-    qreal rightEnlarge  =  delta.x(); // Moving RIGHT (+x) ENLARGES right
-
-    // 2. Get original framing bounding rectangle
-    QRectF origRect = m_points.boundingRect();
+    // Bounding rectangle of the unrotated polygon
+    const QRectF origRect = m_points.boundingRect();
     if (origRect.width() <= 0 || origRect.height() <= 0)
         return;
-
-    // 3. Construct new target bounding rectangle based on active handle
+    // Rotation: the points don't change, only the angle
+    if (hp == HandlePosition::RotationHook) {
+        const QPointF center = origRect.center();
+        setRotationAngle(computeRotationAngle(startPoint - center, endPoint - center));
+        return;
+    }
+    // Mouse movement expressed in the polygon's unrotated coordinates
+    const QPointF delta = QTransform().rotate(-m_rotation_angle).map(endPoint - startPoint);
     QRectF newRect = origRect;
-
     switch (hp) {
         case HandlePosition::TopCenter:
-            newRect.setTop(origRect.top() - topEnlarge);
+            newRect.setTop(origRect.top() + delta.y());
             break;
         case HandlePosition::BottomCenter:
-            newRect.setBottom(origRect.bottom() + bottomEnlarge);
+            newRect.setBottom(origRect.bottom() + delta.y());
             break;
         case HandlePosition::LeftCenter:
-            newRect.setLeft(origRect.left() - leftEnlarge);
+            newRect.setLeft(origRect.left() + delta.x());
             break;
         case HandlePosition::RightCenter:
-            newRect.setRight(origRect.right() + rightEnlarge);
+            newRect.setRight(origRect.right() + delta.x());
             break;
         default:
             qDebug() << "Weird, unknown handle!";
             return;
     }
-
-    // Guard against flipping or zero size (minimum size threshold)
+    // Guard against flipping or a too small shape
     constexpr qreal minSize = 10.0;
-    if (newRect.width() < minSize || newRect.height() < minSize) {
+    if (newRect.width() < minSize || newRect.height() < minSize)
         return;
-    }
 
-    // 4. Remap each vertex of the polygon to the new bounding rectangle
-    QPolygonF initialPoly = m_points;
-    m_points.clear();
-    m_points.reserve(m_points.size());
+    // The pivot moves with the bounding box: keep the opposite side in place
+    const QPointF centerShift = newRect.center() - origRect.center();
+    const QPointF offset = QTransform().rotate(m_rotation_angle).map(centerShift) - centerShift;
 
-    for (const QPointF& pt : initialPoly) {
-        // Calculate normalized position (0.0 to 1.0) inside old bounding rect
-        qreal normX = (pt.x() - origRect.left()) / origRect.width();
-        qreal normY = (pt.y() - origRect.top()) / origRect.height();
-        // Map normalized position to new bounding rect
-        qreal newX = newRect.left() + normX * newRect.width();
-        qreal newY = newRect.top() + normY * newRect.height();
-        m_points.append(QPointF(newX, newY));
+    // Remap each vertex into the new rectangle
+    for (QPointF& pt : m_points) {
+        const qreal normX = (pt.x() - origRect.left()) / origRect.width();
+        const qreal normY = (pt.y() - origRect.top()) / origRect.height();
+        pt = QPointF(newRect.left() + normX * newRect.width(),
+                     newRect.top()  + normY * newRect.height()) + offset;
     }
+}
+
+void PolygonShape::setRotationAngle(const double& rotation_angle) {
+    m_rotation_angle += rotation_angle;
+    if (m_rotation_angle >= 360.0)
+        m_rotation_angle -= 360.0;
+    else if (m_rotation_angle < 0.0)
+        m_rotation_angle += 360.0;
 }
 
 void PolygonShape::zoomInOut(const qreal& factor) {
@@ -179,35 +200,12 @@ void PolygonShape::zoomInOut(const qreal& factor) {
 }
 
 HandlePosition PolygonShape::hookTest(const QPointF& pt) const {
-    // AI generated and adapted code
     if (m_points.isEmpty()) 
         return HandlePosition::None;
-
     QRectF frameRect = m_points.boundingRect();
-    const QPointF topCenter(frameRect.center().x(), frameRect.top());
-    const QPointF rightCenter(frameRect.right(), frameRect.center().y());
-    const QPointF bottomCenter(frameRect.center().x(), frameRect.bottom());
-    const QPointF leftCenter(frameRect.left(), frameRect.center().y());
+    return rectHookTest(pt, frameRect, m_rotation_angle);
+}
 
-    // Optional padding (in pixels) to make small handles easier to hit/click
-    const qreal total_size = Parameters::handle_size + Parameters::hit_padding;
-    auto makeHitRect = [total_size](const QPointF& center) {
-        return QRectF(
-            center.x() - total_size / 2.0,
-            center.y() - total_size / 2.0,
-            total_size,
-            total_size
-        );
-    };
-
-    if (makeHitRect(topCenter).contains(pt))
-        return HandlePosition::TopCenter;
-    else if (makeHitRect(rightCenter).contains(pt))
-        return HandlePosition::RightCenter;
-    else if (makeHitRect(bottomCenter).contains(pt))
-        return HandlePosition::BottomCenter;
-    else if (makeHitRect(leftCenter).contains(pt))
-        return HandlePosition::LeftCenter;
-    else
-        return HandlePosition::None;
+void PolygonShape::setRotationHook(const bool is_selected) {
+    m_display_circle = is_selected;
 }

@@ -1,9 +1,10 @@
 #include "main.h"
 
-MainWindow::MainWindow(QWidget *parent)
-    : m_file_path(""), QMainWindow(parent),
-    m_pen_width_action(nullptr),
-    m_canvas(std::make_unique<DrawingCanvas>(this)) {
+MainWindow::MainWindow(QWidget *parent) :
+    QMainWindow(parent),
+    m_file_path(""),
+    m_canvas(std::make_unique<DrawingCanvas>(this)),
+    m_pen_width_action(nullptr) {
         setCentralWidget(m_canvas.get());
         setWindowTitle("Paint-brush (Qt6)");
         resize(1000, 600);
@@ -46,7 +47,7 @@ QAction* MainWindow::penWidthPickMenu(QToolBar* toolbar, const char* text, const
     };
     auto current_pen_width = m_canvas->getPenWidth();
     // Populate preset menu actions with icons
-    for (int w : preset_widths) {
+    for (auto w : preset_widths) {
         QString itemText = QString("%1 px").arg(w);
         QIcon widthIcon = createLinePreviewIcon(Qt::SolidLine, w, QSize(48, 20), Qt::black);
         QAction* itemAction = menu->addAction(widthIcon, itemText);

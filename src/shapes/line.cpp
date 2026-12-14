@@ -198,6 +198,7 @@ bool LineShape::contains(const QPointF &point) const {
 }
 
 void LineShape::addPoint(const QPointF& p) {
+    Q_UNUSED(p);
 }
 
 QPolygonF LineShape::getPoints() {
@@ -284,7 +285,6 @@ void LineShape::zoomInOut(const qreal& factor) {
 HandlePosition LineShape::hookTest(const QPointF& clickPos) const
 {
     //AI generated
-    m_draw_circle = false;
     const qreal tolerance = QApplication::startDragDistance() * 1.5;
     const qreal maxDistSquared = tolerance * tolerance;
 
@@ -312,7 +312,6 @@ HandlePosition LineShape::hookTest(const QPointF& clickPos) const
     }
     if (dRotation <= bestDist) {
         best = HandlePosition::RotationHook;
-        m_draw_circle = true;
         bestDist = dRotation;
     }
     return best;
@@ -330,5 +329,9 @@ QPointF LineShape::hookCenter(HandlePosition hp) const {
     }
     ext.setLength(ext.length() + Parameters::hookRadius + Parameters::hookGap);
     return ext.p2();
+}
+
+void LineShape::setRotationHook(const bool is_selected) {
+    m_draw_circle = is_selected;
 }
 

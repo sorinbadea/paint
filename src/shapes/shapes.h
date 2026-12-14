@@ -23,7 +23,7 @@ namespace Parameters {
     constexpr qreal hookRadius    = 5.0;     // circle radius (matches draw)
     constexpr qreal hookGap       = 4.0;     // gap between line end and circle edge
     constexpr qreal hookTolerance = 3.0;     // extra pixels to make clicking easier
-    constexpr qreal rotation_handle = 14;    // extra pixels to make clicking easier
+    constexpr qreal rotation_handle = 15;    // extra pixels to make clicking easier
 };
 
 enum class ToolMode {
@@ -158,6 +158,9 @@ public:
     virtual void serialize(QDataStream &out) const = 0;
     virtual void deserialize(QDataStream &in) = 0;
 
+    // rotation hook setter
+    virtual void setRotationHook(const bool is_selected) = 0;
+
     // context help
     void toolHint(const QPoint &point, const QString& explanation);
 };
@@ -186,12 +189,13 @@ public:
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
+    void setRotationHook(const bool is_selected) override;
 
 private:
     //coordinates
     QLineF m_line;
     endpoint_t m_endpoint;
-    mutable bool m_draw_circle;
+    bool m_draw_circle;
     QPointF hookCenter(HandlePosition hp) const;
     QPointF rotationHandlerPoint() const;
     void drawArrowWidhEndPoint(QPainter &painter) const;
@@ -219,6 +223,7 @@ public:
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
+    void setRotationHook(const bool is_selected) override;
 
 private:
     //coordinates and radius
@@ -247,16 +252,15 @@ public:
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
+    void setRotationHook(const bool is_selected) override;
 
 private:
     //coordinates
     QRectF m_rectangle;
     double m_rotation_angle;
-    mutable bool m_display_circle;
+    bool m_display_circle;
     // methods
-    QRectF markerRect() const;
-    bool markerContainsLocal(const QPointF& local) const;
-    bool markerContains(const QPointF& point) const;
+    bool markerContainsPoint(const QPointF& local) const;
     void setRotationAngle(const double& rotation_angle);
     QTransform rotationTransform() const;
 };
@@ -281,10 +285,14 @@ public:
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
+    void setRotationHook(const bool is_selected) override;
 
 private:
     //coordinates
     QPolygonF m_points;
+    bool m_display_circle;
+    qreal m_rotation_angle;
+    void setRotationAngle(const double& rotation_angle);
 };
 
 class ArcShape : public Shape {
@@ -307,6 +315,7 @@ public:
     void zoomInOut(const qreal& factor) override;
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
+    void setRotationHook(const bool is_selected) override;
 
 private:
     //Arc coordinates
@@ -341,12 +350,13 @@ public:
     void serialize(QDataStream &out) const override;
     void deserialize(QDataStream &in) override;
     void setRotationAngle(const double& rotation_angle);
+    void setRotationHook(const bool is_selected) override;
     //Text Shape framing rectangle
     QRectF m_rect;
     
 private:
     QFont m_font;
-    mutable bool m_draw_circle;
+    bool m_draw_circle;
     QColor m_color;
     qreal  m_rotation_angle;
     QTransform rotationTransform() const;

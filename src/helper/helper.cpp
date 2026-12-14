@@ -103,17 +103,9 @@ bool isPolygonInsideRect(const QPolygonF &polygon, const QRectF &rectangle) {
     return true;
 }
 
-
 /*
 TODO, transform this into a class, painter has noting to do here
 */
-QRectF getHandleRect(const QPointF& center) {
-    return QRectF(center.x() - Parameters::handle_size / 2.0,
-        center.y() - Parameters::handle_size / 2.0,
-        Parameters::handle_size,
-        Parameters::handle_size);
-}
-
 void drawHandlers(QPainter& painter, const QRectF& rectangle, const QPen& pen, const QBrush& brush) {
     const QPointF topCenter(rectangle.center().x(), rectangle.top());
     const QPointF bottomCenter(rectangle.center().x(), rectangle.bottom());
@@ -140,14 +132,68 @@ void drawHandlers(QPainter& painter, const QRectF& rectangle, const QPen& pen, c
 }
 
 void drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label) {
+    Q_UNUSED(label);
     painter.setBrush(color);
     painter.setPen(QPen(Qt::white, 2.5));
     painter.drawRoundedRect(QRectF(pt, QSizeF(Parameters::rotation_handle, Parameters::rotation_handle)),5.0,5.0);
 }
 
 void drawCircleHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label) {
+    Q_UNUSED(label);
     painter.setBrush(color);
     painter.setPen(QPen(Qt::white, 2.5));
     painter.drawEllipse(pt, Parameters::handle_size, Parameters::handle_size);
+}
+
+HandlePosition rectHookTest(const QPointF& pt, const QRectF rectangle, const qreal& rotation_angle) {
+    // AI generated and adapted code
+    const auto rotationTransform = [] (const QRectF& rectangle, const qreal rotation_angle) {
+        const QPointF c = rectangle.center();
+        QTransform t;
+        t.translate(c.x(), c.y());
+        t.rotate(rotation_angle);
+        t.translate(-c.x(), -c.y());
+        return t;
+    };
+    const qreal tolerance = Parameters::handle_size / 2.0 + Parameters::hit_padding;
+    // bring the click into the unrotated rectangle space
+    bool ok = false;
+    const QTransform inv = rotationTransform(rectangle, rotation_angle).inverted(&ok);
+    if (!ok)
+        return HandlePosition::None;
+    const QPointF local = inv.map(pt);
+
+    auto isNear = [](const QPointF& p1, const QPointF& p2, qreal tol) {
+        return QRectF(p2.x() - tol, p2.y() - tol, tol * 2.0, tol * 2.0).contains(p1);
+    };
+    // Calculate edge midpoints
+    const QPointF topCenter(rectangle.center().x(), rectangle.top());
+    const QPointF bottomCenter(rectangle.center().x(), rectangle.bottom());
+    const QPointF leftCenter(rectangle.left(), rectangle.center().y());
+    const QPointF rightCenter(rectangle.right(), rectangle.center().y());
+
+    if (isNear(local, topCenter, tolerance))
+        return HandlePosition::TopCenter;
+    else if (isNear(local, bottomCenter, tolerance))
+        return HandlePosition::BottomCenter;
+    else if (isNear(local, leftCenter, tolerance))
+        return HandlePosition::LeftCenter;
+    else if (isNear(local, rightCenter, tolerance))
+        return HandlePosition::RightCenter;
+    else if (markerContainsPoint(local, rectangle)) {
+        // enable circle show when selecting the rotation hook
+        return HandlePosition::RotationHook;
+    }
+    else
+        return HandlePosition::None;
+}
+
+bool markerContainsPoint(const QPointF& point, const QRectF& rectangle) {
+    const qreal tol = Parameters::select_tolerance;
+    QRectF rect(rectangle.right() + Parameters::hookGap,
+                rectangle.top() - Parameters::hookGap,
+                Parameters::rotation_handle,
+                Parameters::rotation_handle);
+    return rect.adjusted(-tol, -tol, tol, tol).contains(point);
 }
 

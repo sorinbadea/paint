@@ -3,10 +3,12 @@
 
 void DrawingCanvas::handleMousePressEvent(const QPointF& mousePos) {
     assert(m_selected_shape);
+    m_selected_shape->setRotationHook(false);
     m_handle = m_selected_shape->hookTest(mousePos);
     qDebug() << "Hook test:" << getHandleName(m_handle);
     if (m_handle != HandlePosition::None) {
         // Clicked a resize handle
+        m_selected_shape->setRotationHook(m_handle == HandlePosition::RotationHook);
         m_position_mgr.setResizeStartPos(mousePos);
     } 
     else if (m_selected_shape->contains(mousePos)) {

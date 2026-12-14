@@ -47,6 +47,12 @@ target_link_libraries(QtPaint PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
 )
 
+if(MSVC)
+    target_compile_options(QtPaint PRIVATE /W4)
+else()
+    target_compile_options(QtPaint PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 #if(ENABLE_ASAN AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 #    target_compile_options(QtPaint PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
 #    target_link_options(QtPaint PRIVATE -fsanitize=address)

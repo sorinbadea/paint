@@ -1,5 +1,6 @@
 #ifndef DRAWINGCANVAS_H
 #define DRAWINGCANVAS_H
+#include <QMessageBox>
 #include <QFontDialog>
 #include <QToolTip>
 #include <QWidget>
@@ -17,7 +18,7 @@ constexpr int default_pen_width = 2;
 constexpr unsigned grid_width = 16;
 constexpr qreal clone_x_offset = 10.0;
 constexpr qreal clone_y_offset = 10.0;
-const std::vector<int> preset_widths = {1, 2, 3, 4, 5, 7, 9, 12, 16, 21, 27};
+const std::vector<unsigned> preset_widths = {1, 2, 3, 4, 5, 7, 9, 12, 16, 21, 27};
 constexpr qreal text_width = 100.0;
 constexpr qreal text_height = 30.0;
 
@@ -101,10 +102,6 @@ private:
     */
     std::list<Shape*> m_group_shapes;
 
-    // store the position of the selected shape in the list of shapes
-    std::list<std::unique_ptr<Shape>>::iterator m_select_shape_it;
-    std::list<std::unique_ptr<Shape>>::iterator m_shape_next_it;
-
     // list of existing shapes
     std::list<std::unique_ptr<Shape>> m_shapes;
 
@@ -141,6 +138,10 @@ private:
 
     // Cursor manager, keeps set/restore cursor coherency
     CursorManager m_cursor_mgr;
+
+    // store the position of the selected shape in the list of shapes
+    std::list<std::unique_ptr<Shape>>::iterator m_select_shape_it{};
+    std::list<std::unique_ptr<Shape>>::iterator m_shape_next_it{};
 
 };
 

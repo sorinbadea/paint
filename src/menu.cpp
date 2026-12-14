@@ -9,8 +9,7 @@ void MainWindow::createMenus() {
     m_file_menu = menuBar()->addMenu("&File");
     QAction *newAction = new QAction("&New", this);
     newAction->setShortcut(QKeySequence::New); // Ctrl+N
-    connect(newAction, &QAction::triggered, this, [this]() {
-        qDebug() << "File -> New selected";
+    connect(newAction, &QAction::triggered, []() {
     });
     m_file_menu->addAction(newAction);
 
@@ -66,7 +65,7 @@ void MainWindow::createMenus() {
     QAction *exitAction = new QAction("E&xit", this);
     exitAction->setShortcut(QKeySequence::Quit); // Ctrl+Q
     exitAction->setMenuRole(QAction::NoRole);    // Mac OS stuff
-    connect(exitAction, &QAction::triggered, this, [this]() {
+    connect(exitAction, &QAction::triggered, []() {
         QApplication::quit();
     });
     m_file_menu->addAction(exitAction);
@@ -219,12 +218,11 @@ void MainWindow::createToolbars() {
     });
 
     // Pen width picker
-    auto drawing_color = m_canvas->getDrawingColor();
     m_pen_width_action = penWidthPickMenu(
         left_toolbar, 
         "Pen Width", 
         // Capture drawing_color by value so icon_creator matches std::function<QIcon(int)>
-        [drawing_color](int w) { 
+        [](int w) { 
             return createLinePreviewIcon(Qt::SolidLine, w,  QSize(48, 20), Qt::black); 
         }, 
         2,  // initialWidth

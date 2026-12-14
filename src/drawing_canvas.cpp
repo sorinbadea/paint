@@ -3,20 +3,27 @@
 
 DrawingCanvas::DrawingCanvas(QWidget *parent)
     : QWidget(parent),
+    m_mode(ToolMode::None),
     m_isDrawing(false),
     m_grouping(false),
-    m_mode(ToolMode::None),
+    m_handle(HandlePosition::None),
+    m_group_shapes{},
+    m_shapes{},
+    m_shape(nullptr),
     m_selected_shape(nullptr),
     m_pen_width(default_pen_width),
     m_drawing_color(Qt::blue),
     m_selected_color(Qt::darkYellow),
     m_brush_color(Qt::cyan),
-    m_grouping_brush(QColor(100, 10, 0, 32)), // semi transparent brush
     m_select_brush(QBrush(Qt::darkGray, Qt::DiagCrossPattern)),
+    m_grouping_brush(QColor(100, 10, 0, 32)), // semi transparent brush
     m_drawing_pen(QPen(m_selected_color, default_pen_width, Qt::DashLine)),
+    m_pen_style(Qt::SolidLine),
+    m_zoom_factor(1.0),
+    m_active_text(nullptr),
     m_position_mgr(PositionManager()),
-    m_cursor_mgr(CursorManager(true)),
-    m_pen_style(Qt::SolidLine) {
+    m_cursor_mgr(CursorManager(true))
+    {
         setBackgroundRole(QPalette::Base); 
         setAutoFillBackground(true);
 }
@@ -59,14 +66,29 @@ void DrawingCanvas::setDrawingProperties(const drawing_properties_t& data) {
 
 void DrawingCanvas::undoLast() {
     if (!m_shapes.empty()) {
-        m_shapes.pop_back(); // Remove last drawn shape
-        update();
+        /*
+           check if a shape is selected, this would mean
+           the erase of that shape and not the last one
+        */
+        if (m_selected_shape) {
+            QMessageBox::information(this, tr("Undo"), tr("Please unselect the shape"));
+        }
+        else {
+            // now is safe to remove the last shape
+            m_shapes.pop_back();
+            update();
+        }
     }
 }
 
 void DrawingCanvas::clearAll() {
-    m_shapes.clear();
+    // reset all
+    m_shape = nullptr;
+    m_selected_shape = nullptr;
+    m_grouping = false;
     m_isDrawing = false;
+    m_shapes.clear();
+    m_group_shapes.clear();
     update();
 }
 
@@ -156,7 +178,9 @@ void DrawingCanvas::restoreShape() {
         */
         if (m_select_shape_it != m_shapes.end()) {
             m_shapes.splice(m_shape_next_it, m_shapes, m_select_shape_it);
-            //qDebug() << "selected shape swapped back";
+            // re-asign iterators
+            m_select_shape_it = m_shapes.end();
+            m_shape_next_it   = m_shapes.end();
         }
         // restore flags
         m_selected_shape = nullptr;
@@ -313,42 +337,42 @@ void DrawingCanvas::mousePressEvent(QMouseEvent *event) {
     }
 
     logging("Mouse press event");
+    bool one_of_above = false;
     const QPointF mousePos = event->position();
     // Group Dragging
     if (!m_group_shapes.empty()) {
         m_cursor_mgr.setCursor(Qt::ClosedHandCursor);
         m_position_mgr.setCurrentPos(mousePos);
-        update();
-        event->accept();
-        return;
+        one_of_above = true;
     }
     // Shape Manipulation (Resize or Move)
     else if (m_selected_shape) {
         this->handleMousePressEvent(mousePos);
-        update();
-        event->accept();
-        return;
+        one_of_above = true;
     }
     else if (drawingShape(m_mode)) {
         m_cursor_mgr.setCursor(Qt::CrossCursor);
         this->startDrawing(event->position());
-        update();
-        event->accept();
-        return;
+        one_of_above = true;
     }
-    // Shape Selection / Picking
-    m_selected_shape = getSelectedShape(mousePos);
-    if (m_selected_shape) {
-        m_cursor_mgr.setCursor(Qt::ClosedHandCursor);
-        m_position_mgr.setCurrentPos(mousePos);
-
-        const QPoint globalPos = mapToGlobal(mousePos.toPoint());
-        m_selected_shape->toolHint(
-            globalPos,
-            QStringLiteral("Use the wheel to zoom-in zoom-out, click right for more actions")
-        );
+    if (one_of_above) {
         update();
         event->accept();
+    }
+    else {
+        // Shape Selection check
+        m_selected_shape = getSelectedShape(mousePos);
+        if (m_selected_shape) {
+            m_cursor_mgr.setCursor(Qt::ClosedHandCursor);
+            m_position_mgr.setCurrentPos(mousePos);
+            const QPoint globalPos = mapToGlobal(mousePos.toPoint());
+            m_selected_shape->toolHint(
+                globalPos,
+                QStringLiteral("Use the wheel to zoom-in zoom-out, click right for more actions")
+            );
+            update();
+            event->accept();
+        }
     }
 }
 
@@ -368,7 +392,7 @@ void DrawingCanvas::mouseMoveEvent(QMouseEvent *event) {
         update(); // Re-trigger paintEvent for preview
         event->accept();
 
-     } else if (m_selected_shape != nullptr) {
+    } else if (m_selected_shape != nullptr) {
         this->handleMouseMoveEvent(event->position());
         update();
         event->accept();
@@ -397,6 +421,8 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent *event)  {
     // Drawing or grouping case
     if (m_isDrawing && oneShotShape(m_mode)) {
         handleMouseReleaseEvent(event->position());
+        update();
+        event->accept();
     }
     else if (m_shape && m_grouping) {
         if (m_group_shapes.empty() || !m_shape->contains(event->position())) {
@@ -410,10 +436,10 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent *event)  {
             m_group_shapes.clear();
             m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
             m_cursor_mgr.restoreCursor(Qt::CrossCursor);
+            update();
+            event->accept();
         }
     }
-    update();
-    event->accept();
 }
 
 void DrawingCanvas::wheelEvent(QWheelEvent *event) {

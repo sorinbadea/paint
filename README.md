@@ -1,38 +1,36 @@
 This is a simple vectorial drawing app written in C++/QT
-Compiled and built on MacOS 27.2.1 with C++17
+Compiled and built on MacOS 27.2.1 with C++17 and CMake 4.4.2
+
 It allows the following operations:
 
-1. Draw a Line, Rectangle, Circle, Arc, Polygon and Text
+- Draw a Line, Rectangle, Circle, Arc, Polygon or Text
 
-2. Shape Selection
-  Once the user clicks with the mouse inside a Shape he has the following options:
+- Shape Selection
+  Once the user clicks with the mouse inside a Shape it has the following options:
   - select and drag the shape
   - resize vertically or horizontally by pulling one of the 4 hooks
-    (works for Circle/Ellipse, Rectangle and Polygon)
-  - rotate the Text, Arc, Rectangle and Line shape
-  - for the Arc shape change the arc opening degree by pulling the blue dot
-    (the same action for the Line shape it allows to rotate the line)
+    works for Circle/Ellipse, Rectangle, Polygon
+  - resize the Line and Arc by pulling from one of the round hooks
+  - rotate the Text, Arc, Rectangle, Line and Polygon shape by pulling the blue rectangle
+  - for the Arc shape change the arc opening angle by pulling the blue dot
   - ZoomIn ZoomOut the shape using the mouse wheel
   - remove a selected shape;
   - clone a selectes shape (Copy/Paste)
   - change the background or the foreground color of a shape
   - change the pen width, pen style, pen color and brush color
-  - For the line shape set the start point and the end-point (e.g. a small solid rectangle and/or a small arrow tip)
 
-3. Group shapes
+Group shapes
    By click and drag over shapes it is possible to group them and perform the
    following actions on them together:
   - drag the whole group
   - Zoom in zoom out using the wheel
   - Clone the whole group
 
-4. Persistency
+Persistency
   - save current work that load it later
 
 Remark:
--some parts of the code were written using Google Gemini AI
-
-![App Screenshot](./screenshots/screenshot2.png)
+-some parts of the code were written using Google Gemini AI and Claude
 
 Clock
 ![App Screenshot](./screenshots/screenshot3.png)
@@ -51,5 +49,4 @@ Arc
 
 Text
 ![App Screenshot](./screenshots/screenshot8.png)
-
 

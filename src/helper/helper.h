@@ -40,11 +40,6 @@ bool isShapeBigEnough(const QPointF& delta);
 bool isPolygonInsideRect(const QPolygonF &polygon, const QRectF &rectangle);
 
 /*
-    computes a rectangle around a QPointF
-*/
-QRectF getHandleRect(const QPointF& center);
-
-/*
     Draw the rectangle handlers (hooks) around a shape
 */
 void drawHandlers(QPainter& painter, const QRectF& rectangle, const QPen& pen, const QBrush& brush);
@@ -52,6 +47,13 @@ void drawHandlers(QPainter& painter, const QRectF& rectangle, const QPen& pen, c
 void drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label);
 
 void drawCircleHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label);
+
+/*
+    Geometry computation
+*/
+HandlePosition rectHookTest(const QPointF& pt, const QRectF rectangle, const qreal& rotation_angle);
+
+bool markerContainsPoint(const QPointF& point, const QRectF& rectangle);
 
 #endif
 

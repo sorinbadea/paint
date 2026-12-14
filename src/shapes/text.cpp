@@ -47,6 +47,7 @@ void TextShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.drawText(m_rect, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_text);
 
     if (sc == ShapeCase::Selected) {
+        // draw rotation hook
         QPointF point = QPointF(m_rect.right() + Parameters::hookGap, m_rect.top() - Parameters::hookGap);
         drawRectHandle(painter, point, Qt::blue, "Hook");
     }
@@ -90,6 +91,7 @@ bool TextShape::contains(const QPointF &point) const {
 }
 
 void TextShape::addPoint(const QPointF& p) {
+    Q_UNUSED(p);
 }
 
 QPolygonF TextShape::getPoints() {
@@ -101,6 +103,7 @@ void TextShape::setShapeData(const ShapeData_t& shape_data) {
     // assert(shape_data.start.has_value());
     // assert(shape_data.end.has_value());
     // TODO, add QText to shape_data
+    Q_UNUSED(shape_data);
 }
 
 void TextShape::setDrawingProperties(const drawing_properties_t& data) {
@@ -150,7 +153,6 @@ void TextShape::zoomInOut(const qreal& factor) {
 HandlePosition TextShape::hookTest(const QPointF& pt) const {
     // bring the click into the unrotated rectangle space
     bool ok = false;
-    m_draw_circle = false;
     const QTransform inv = rotationTransform().inverted(&ok);
     if (!ok)
         return HandlePosition::None;
@@ -161,7 +163,6 @@ HandlePosition TextShape::hookTest(const QPointF& pt) const {
                            Parameters::rotation_handle);
     auto tol = Parameters::hookTolerance;
     if (hook_rect.adjusted(-tol, -tol, tol, tol).contains(local)) {
-        m_draw_circle = true;
         return HandlePosition::RotationHook;
     }
 
@@ -183,4 +184,8 @@ QTransform TextShape::rotationTransform() const {
     t.rotate(m_rotation_angle);
     t.translate(-c.x(), -c.y());
     return t;
+}
+
+void TextShape::setRotationHook(const bool is_selected) {
+    m_draw_circle = is_selected;
 }

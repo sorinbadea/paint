@@ -119,7 +119,8 @@ bool ArcShape::contains(const QPointF &point) const {
     return delta <= std::abs(m_sweep);
 }
 
-void ArcShape::addPoint(const QPointF& qpoint) {
+void ArcShape::addPoint(const QPointF& point) {
+    Q_UNUSED(point);
 }
 
 QPolygonF ArcShape::getPoints() {
@@ -151,6 +152,7 @@ QPolygonF ArcShape::getPoints() {
 }
 
 void ArcShape::setShapeData(const ShapeData_t& shape_data) {
+    Q_UNUSED(shape_data);
 }
 
 void ArcShape::setDrawingProperties(const drawing_properties_t& data) {
@@ -228,4 +230,9 @@ qreal ArcShape::startAngle() const
 {
     const QPointF center = QLineF(m_startPoint, m_endPoint).center();
     return QLineF(center, m_startPoint).angle();
+}
+
+void ArcShape::setRotationHook(const bool is_selected) {
+    // nothing, circle is displayed all the time
+    Q_UNUSED(is_selected);
 }

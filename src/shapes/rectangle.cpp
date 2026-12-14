@@ -90,6 +90,7 @@ bool RectangleShape::contains(const QPointF &point) const{
 }
 
 void RectangleShape::addPoint(const QPointF& p) {
+    Q_UNUSED(p);
 }
 
 QPolygonF RectangleShape::getPoints() {
@@ -185,68 +186,9 @@ void RectangleShape::zoomInOut(const qreal& factor) {
 
 // Rectangle hook checker
 HandlePosition RectangleShape::hookTest(const QPointF& pt) const {
-    // AI generated and adapted code
-    m_display_circle = false;
-    const qreal tolerance = Parameters::handle_size / 2.0 + Parameters::hit_padding;
-
-    // bring the click into the unrotated rectangle space
-    bool ok = false;
-    const QTransform inv = rotationTransform().inverted(&ok);
-    if (!ok)
-        return HandlePosition::None;
-    const QPointF local = inv.map(pt);
-
-    auto isNear = [](const QPointF& p1, const QPointF& p2, qreal tol) {
-        return QRectF(p2.x() - tol, p2.y() - tol, tol * 2.0, tol * 2.0).contains(p1);
-    };
-
-    // Calculate edge midpoints
-    const QPointF topCenter(m_rectangle.center().x(), m_rectangle.top());
-    const QPointF bottomCenter(m_rectangle.center().x(), m_rectangle.bottom());
-    const QPointF leftCenter(m_rectangle.left(), m_rectangle.center().y());
-    const QPointF rightCenter(m_rectangle.right(), m_rectangle.center().y());
-
-    if (isNear(local, topCenter, tolerance))
-        return HandlePosition::TopCenter;
-    else if (isNear(local, bottomCenter, tolerance))
-        return HandlePosition::BottomCenter;
-    else if (isNear(local, leftCenter, tolerance))
-        return HandlePosition::LeftCenter;
-    else if (isNear(local, rightCenter, tolerance))
-        return HandlePosition::RightCenter;
-    else if (markerContainsLocal(local)) {
-        // enable circle show when selecting the rotation hook
-        m_display_circle = true;
-        return HandlePosition::RotationHook;
-    }
-    else
-        return HandlePosition::None;
+    return rectHookTest(pt, m_rectangle, m_rotation_angle);
 }
-
-QRectF RectangleShape::markerRect() const {
-    return QRectF(m_rectangle.right() + Parameters::hookGap, 
-    m_rectangle.top() - Parameters::hookGap,Parameters::rotation_handle, Parameters::rotation_handle);
+    
+void RectangleShape::setRotationHook(const bool is_selected) {
+    m_display_circle = is_selected;
 }
-
-bool RectangleShape::markerContainsLocal(const QPointF& local) const
-{
-    const qreal tol = Parameters::select_tolerance;
-    return markerRect().adjusted(-tol, -tol, tol, tol).contains(local);
-}
-
-bool RectangleShape::markerContains(const QPointF& point) const
-{
-    bool ok = false;
-    const QTransform inv = rotationTransform().inverted(&ok);
-    return ok && markerContainsLocal(inv.map(point));
-}
-
-QTransform RectangleShape::rotationTransform() const {
-    const QPointF c = m_rectangle.center();
-    QTransform t;
-    t.translate(c.x(), c.y());
-    t.rotate(m_rotation_angle);
-    t.translate(-c.x(), -c.y());
-    return t;
-}
-
