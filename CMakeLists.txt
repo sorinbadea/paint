@@ -12,7 +12,7 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
 # 1. Find the required Qt Widgets module (supports both Qt 5 and Qt 6)
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets)
+find_package(QT NAMES Qt6 REQUIRED COMPONENTS Widgets)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
 
 # ----------------------------------------------------
@@ -52,6 +52,9 @@ if(MSVC)
 else()
     target_compile_options(QtPaint PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+option(ENABLE_LOGGING "Enable verbose logging" ON)
+target_compile_definitions(QtPaint PRIVATE ENABLE_LOGGING)
 
 #if(ENABLE_ASAN AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 #    target_compile_options(QtPaint PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)

@@ -26,18 +26,15 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
     {
         setBackgroundRole(QPalette::Base); 
         setAutoFillBackground(true);
-}
+    }
 
 // ----- called from main.cpp as user actions -----
 void DrawingCanvas::setMode(const ToolMode& mode) {
     m_mode = mode;
+    m_isDrawing = false;
     // reset any existing cursors
-    m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
     m_cursor_mgr.restoreCursor(Qt::CrossCursor);
-    if (m_selected_shape == nullptr)
-        m_isDrawing = false;
-    else {
-        // a shape is selected but the user wants to draw something
+    if (m_selected_shape != nullptr) {
         m_selected_shape = nullptr;
     }
     if (m_shape && !m_group_shapes.empty()) {
@@ -66,29 +63,27 @@ void DrawingCanvas::setDrawingProperties(const drawing_properties_t& data) {
 
 void DrawingCanvas::undoLast() {
     if (!m_shapes.empty()) {
-        /*
-           check if a shape is selected, this would mean
-           the erase of that shape and not the last one
-        */
-        if (m_selected_shape) {
-            QMessageBox::information(this, tr("Undo"), tr("Please unselect the shape"));
+        // check if the last shape is grouped
+        Shape* last_shape = m_shapes.back().get();
+        const auto it = std::find_if(m_group_shapes.begin(), m_group_shapes.end(),
+            [last_shape](const Shape* shape) {
+                return shape == last_shape;
+            });
+        if (it != m_group_shapes.end()) {
+            // erase the shape from the group
+            m_group_shapes.erase(it);
         }
-        else {
-            // now is safe to remove the last shape
-            m_shapes.pop_back();
-            update();
-        }
+        if (last_shape == m_selected_shape)
+            m_selected_shape = nullptr;
+        // finaly erase the last shape
+        m_shapes.pop_back();
+        update();
     }
 }
 
 void DrawingCanvas::clearAll() {
     // reset all
-    m_shape = nullptr;
-    m_selected_shape = nullptr;
-    m_grouping = false;
-    m_isDrawing = false;
-    m_shapes.clear();
-    m_group_shapes.clear();
+    resetInternalData();
     update();
 }
 
@@ -113,23 +108,28 @@ void DrawingCanvas::zommInOut(const qreal& zoom_factor) {
 }
 // ---- end of user requested actions -----
 
-void DrawingCanvas::paintGrid(QPainter& painter, unsigned grid_width)
+void DrawingCanvas::rebuildGridCache()
 {
-    painter.fillRect(rect(), Qt::white);
-    int w = width();
-    int h = height();
-    QPen minorPen(Qt::lightGray, 1);
-    QPen majorPen(Qt::gray, 2);
-    // Draw Vertical Lines
-    for (int x = 0, lineCount = 0; x < w; x += grid_width, ++lineCount) {
-        painter.setPen((lineCount % 5 == 0) ? majorPen : minorPen);
-        painter.drawLine(x, 0, x, h);
+    const qreal dpr = devicePixelRatioF();
+    QPixmap pm((size() * dpr).expandedTo(QSize(1, 1)));
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::white);
+    QPainter p(&pm);
+    const int w = width();
+    const int h = height();
+    const int step = static_cast<int>(grid_width);
+    const QPen minorPen(Qt::lightGray, 1);
+    const QPen majorPen(Qt::gray, 2);
+
+    for (int x = 0, n = 0; x < w; x += step, ++n) {
+        p.setPen(n % 5 == 0 ? majorPen : minorPen);
+        p.drawLine(x, 0, x, h);
     }
-    // Draw Horizontal Lines
-    for (int y = 0, lineCount = 0; y < h; y += grid_width, ++lineCount) {
-        painter.setPen((lineCount % 5 == 0) ? majorPen : minorPen);
-        painter.drawLine(0, y, w, y);
+    for (int y = 0, n = 0; y < h; y += step, ++n) {
+        p.setPen(n % 5 == 0 ? majorPen : minorPen);
+        p.drawLine(0, y, w, y);
     }
+    m_grid_cache = std::move(pm);
 }
 
 void DrawingCanvas::finalizeShape(std::optional<QPointF> const&  point) {
@@ -172,16 +172,6 @@ void DrawingCanvas::restoreShape() {
           The shape was selected for zooming or moving, restore mouse cursor
         */
         m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
-        /*
-            reorder the shape like it was before selecting,
-            using splice prevents deep copy
-        */
-        if (m_select_shape_it != m_shapes.end()) {
-            m_shapes.splice(m_shape_next_it, m_shapes, m_select_shape_it);
-            // re-asign iterators
-            m_select_shape_it = m_shapes.end();
-            m_shape_next_it   = m_shapes.end();
-        }
         // restore flags
         m_selected_shape = nullptr;
         m_isDrawing = false;
@@ -200,13 +190,12 @@ void DrawingCanvas::restoreShape() {
 
 void DrawingCanvas::removeShape() {
     assert(m_selected_shape);
-    m_shapes.erase(
-        std::remove_if(m_shapes.begin(), m_shapes.end(),
-            [this](const std::unique_ptr<Shape>& shape) {
-                return shape.get() == m_selected_shape;
-            }),
-        m_shapes.end()
-    );
+    const auto it = std::find_if(m_shapes.begin(), m_shapes.end(),
+        [this](const std::unique_ptr<Shape>& shape) {
+            return shape.get() == m_selected_shape;
+    });
+    assert(it != m_shapes.end());
+    m_shapes.erase(it);
     //QGuiApplication::restoreOverrideCursor();
     m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
     m_selected_shape = nullptr;
@@ -222,9 +211,11 @@ void DrawingCanvas::removeShape() {
             }),
         m_shapes.end()
     );
+    // cleanu-up
     m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
     m_group_shapes.clear();
     m_grouping = false;
+    m_shape.reset();
     update();
  }
 
@@ -270,34 +261,44 @@ const unsigned& DrawingCanvas::getPenWidth() const {
     return m_pen_width;
 }
 
+void DrawingCanvas::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    rebuildGridCache();
+}
+
 void DrawingCanvas::paintEvent(QPaintEvent *) {
     // allways create the QPainter object inside the paintEvent() method
     QPainter painter(this);
     Q_ASSERT(painter.isActive());
+    // grid handling
+    if (m_grid_cache.isNull() || m_grid_cache.devicePixelRatio() != devicePixelRatioF()) {
+        rebuildGridCache();
+    }
+    painter.drawPixmap(0, 0, m_grid_cache);
     painter.setRenderHint(QPainter::Antialiasing);
-    paintGrid(painter, grid_width);  // Draw grid with 16px spacing
 
     // draw what we have so far
     for (const auto &shape : m_shapes) {
-        if (shape.get() == m_selected_shape)
-            /*
-                The shape is selected;
-                Draw the selected Shape with hooks around;
-            */
-            shape->drawSelect(painter, ShapeCase::Selected);
-        else {
-            auto it = std::find(m_group_shapes.begin(), m_group_shapes.end(), shape.get()); 
-            /*
-                the shape is grouped, draw it specially but without hooks
-            */
-            if (it != m_group_shapes.end())
-                shape->drawSelect(painter, ShapeCase::Grouped);
-            else
-                /* 
-                    normal draw
-                */
-                shape->draw(painter);
+        if (shape.get() == m_selected_shape) {
+            // skip the selected shape
+            continue;
         }
+        auto it = std::find(m_group_shapes.begin(), m_group_shapes.end(), shape.get());
+        /*
+           the shape is grouped, draw it specially
+        */
+        if (it != m_group_shapes.end())
+            // group drawing
+            shape->drawSelect(painter, ShapeCase::Grouped);
+        else
+            // normal drawing
+            shape->draw(painter);
+    }
+    if (m_selected_shape) {
+        /*
+        Draw the selected shape as the last one (Z-order)
+        */
+        m_selected_shape->drawSelect(painter, ShapeCase::Selected);
     }
     /*
         in case of grouping, draw the rectangle group
@@ -476,31 +477,10 @@ Shape* DrawingCanvas::getSelectedShape(const QPointF& point) {
     if (m_shapes.empty())
         return nullptr;
 
-    if (m_shapes.size() == 1 && m_shapes.front()->contains(point)) {
-        m_select_shape_it = m_shapes.end();
-        return m_shapes.front().get();
-    }
-    auto lastIt = std::prev(m_shapes.end());
-    m_select_shape_it = m_shapes.end();
-
-    for (auto it = m_shapes.rbegin(); it != m_shapes.rend(); ++it) {
+    for (auto it = m_shapes.begin(); it != m_shapes.end(); it++) {
         Shape* shape = it->get();
         if (shape->contains(point)) {
-
-            // Convert reverse iterator to standard forward iterator
-            auto currentIt = std::prev(it.base());
-
-            // Z-ordering, bring shape to front (end of list)
-            if (currentIt != lastIt) {
-                // using std::splice prevents deep copy :)
-                m_select_shape_it = currentIt;
-                m_shape_next_it = std::next(currentIt);
-                m_shapes.splice(m_shapes.end(), m_shapes, currentIt);
-                return m_select_shape_it->get();
-            }
-            else {
-                return lastIt->get();
-            }
+            return shape;
         }
     }
     return nullptr;
@@ -537,9 +517,8 @@ bool DrawingCanvas::loadFromFile(const QString &filePath) {
     if (in.status() != QDataStream::Ok) {
         return false;
     }
-    // clear shape list
-    m_shapes.clear(); 
-
+    // clear all
+    resetInternalData();
     for (quint32 i = 0; i < count; ++i) {
         quint32 rawType = 0;
         in >> rawType;
@@ -584,12 +563,16 @@ bool DrawingCanvas::loadFromFile(const QString &filePath) {
 }
 
 void DrawingCanvas::logging(const std::string& message) {
-    qDebug() << message << "- drawing" << m_isDrawing << "- grouping" << m_grouping <<
-        "grouped shapes" << m_group_shapes.size() << "-" <<
-        "nb of shapes" << m_shapes.size() << "-" <<
-        (m_shape == nullptr ? "shape not defined" : "new shape defined") << "-" <<
-        (m_selected_shape != nullptr ? "shape selected" : "shape not selected ");
-    m_cursor_mgr.display();
+    #ifdef ENABLE_LOGGING
+        qDebug() << message << "- drawing" << m_isDrawing << "- grouping" << m_grouping <<
+            "grouped shapes" << m_group_shapes.size() << "-" <<
+            "nb of shapes" << m_shapes.size() << "-" <<
+            (m_shape == nullptr ? "shape not defined" : "new shape defined") << "-" <<
+            (m_selected_shape != nullptr ? "shape selected" : "shape not selected ");
+            m_cursor_mgr.display();
+    #else
+        Q_UNUSED(message);
+    #endif
 }
 
 void DrawingCanvas::openTextLineEditor(TextShape* shape, const QPointF& position) {
@@ -649,4 +632,14 @@ bool DrawingCanvas::eventFilter(QObject *watched, QEvent *event) {
     }
     // Pass all other unhandled events to the base class
     return QWidget::eventFilter(watched, event);
+}
+
+void DrawingCanvas::resetInternalData() {
+    // clear all
+    m_shape.reset();
+    m_selected_shape = nullptr;
+    m_grouping = false;
+    m_isDrawing = false;
+    m_shapes.clear();
+    m_group_shapes.clear();
 }

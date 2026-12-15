@@ -50,3 +50,6 @@ Arc
 Text
 ![App Screenshot](./screenshots/screenshot8.png)
 
+Building project
+![App Screenshot](./screenshots/screenshot9.png)
+

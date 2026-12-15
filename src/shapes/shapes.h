@@ -119,15 +119,15 @@ public:
 
     virtual std::unique_ptr<Shape> clone() const = 0;
     /*
-        main draw method, the shape is draw, neither grouped or selected
+        main render method, the shape is neither grouped or selected
     */
     virtual void draw(QPainter &painter) const = 0;
     /*
-        draw during drawing
+        render during drawing
     */
     virtual void draw(QPainter &painter, const ShapeData_t& shape_data) = 0;
     /*
-        draw when the shape is selected
+        render shape when the shape is selected
     */
     virtual void drawSelect(QPainter &painter, const ShapeCase) const = 0;
 

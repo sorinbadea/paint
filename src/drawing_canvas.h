@@ -53,6 +53,7 @@ public:
     
 protected:
     // methods called by QT
+    void resizeEvent(QResizeEvent *event) override;
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
@@ -61,8 +62,11 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    // reset shape related informations
+    void resetInternalData();
+
     // paint grid
-    void paintGrid(QPainter& painter, unsigned grid_width);
+    void rebuildGridCache();
 
     // - add the new shape on the Shape's list, restore brush and pen;
     // - handle the case of finalizing the grouping rectangle;
@@ -139,10 +143,8 @@ private:
     // Cursor manager, keeps set/restore cursor coherency
     CursorManager m_cursor_mgr;
 
-    // store the position of the selected shape in the list of shapes
-    std::list<std::unique_ptr<Shape>>::iterator m_select_shape_it{};
-    std::list<std::unique_ptr<Shape>>::iterator m_shape_next_it{};
-
+    // grid pixmap cache
+    QPixmap m_grid_cache;
 };
 
 #endif // DRAWINGCANVAS_H

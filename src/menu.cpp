@@ -162,7 +162,7 @@ void MainWindow::createMenus() {
     connect(aboutAction, &QAction::triggered, this, [this]() {
         QMessageBox::about(this, "About", "Qt Paint 0.1");
     });
-    m_help_menu->addAction(aboutAction);
+    m_help_menu->addAction(aboutAction);                 
 }
 
 void MainWindow::createToolbars() {
