@@ -4,6 +4,7 @@
 #include <QFontDialog>
 #include <QToolTip>
 #include <QWidget>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QFile>
 #include <vector>
@@ -53,6 +54,7 @@ public:
     
 protected:
     // methods called by QT
+    void keyPressEvent(QKeyEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *event) override;

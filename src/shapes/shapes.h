@@ -22,7 +22,6 @@ namespace Parameters {
     constexpr qreal tolerance = 5;           // tollerance on hooking test
     constexpr qreal hookRadius    = 5.0;     // circle radius (matches draw)
     constexpr qreal hookGap       = 4.0;     // gap between line end and circle edge
-    constexpr qreal hookTolerance = 3.0;     // extra pixels to make clicking easier
     constexpr qreal rotation_handle = 15;    // extra pixels to make clicking easier
 };
 

@@ -37,7 +37,7 @@ void DrawingCanvas::handleMouseMoveEvent(const QPointF& position) {
             Drag the selected shape, show tool hint for Zoom-in Zoom-out
         */
         m_selected_shape->toolHint(mapToGlobal(position.toPoint()),
-            std::move(QString("Use the wheel to zoom-in zoom-out, click outside when done")));
+            std::move(QString("Use the wheel to zoom-in zoom-out, use the arrows to move the shape, click outside when done")));
         QPointF delta = position - m_position_mgr.getCurrentPos();
         m_selected_shape->moveRelative(delta);
         m_position_mgr.setCurrentPos(position);

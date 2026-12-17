@@ -26,6 +26,7 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
     {
         setBackgroundRole(QPalette::Base); 
         setAutoFillBackground(true);
+        setFocus();
     }
 
 // ----- called from main.cpp as user actions -----
@@ -369,7 +370,7 @@ void DrawingCanvas::mousePressEvent(QMouseEvent *event) {
             const QPoint globalPos = mapToGlobal(mousePos.toPoint());
             m_selected_shape->toolHint(
                 globalPos,
-                QStringLiteral("Use the wheel to zoom-in zoom-out, click right for more actions")
+                QStringLiteral("Use the wheel to zoom-in zoom-out, use the keboard arrows to move he shape, click right for more actions")
             );
             update();
             event->accept();
@@ -441,6 +442,40 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent *event)  {
             event->accept();
         }
     }
+}
+
+void DrawingCanvas::keyPressEvent(QKeyEvent *event) {
+    Q_ASSERT(event);
+    const qreal step = (event->modifiers() & Qt::ShiftModifier) ? 10.0 : 5.0;
+    QPointF delta;
+    qDebug() << "Key press event";
+    switch (event->key()) {
+        case Qt::Key_Left:
+            delta = {-step, 0};
+            break;
+        case Qt::Key_Right:
+            delta = { step, 0};
+            break;
+        case Qt::Key_Up:
+            delta = {0, -step};
+            break;
+        case Qt::Key_Down:
+            delta = {0,  step};
+            break;
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+        case Qt::Key_Escape:
+            restoreShape();
+            break;
+        default:
+            QWidget::keyPressEvent(event);   // let Qt handle other keys
+            return;
+    }
+    if (m_selected_shape) {
+        m_selected_shape->moveRelative(delta);
+        update();
+    }
+    event->accept();
 }
 
 void DrawingCanvas::wheelEvent(QWheelEvent *event) {
@@ -605,33 +640,41 @@ void DrawingCanvas::openTextLineEditor(TextShape* shape, const QPointF& position
 }
 
 bool DrawingCanvas::eventFilter(QObject *watched, QEvent *event) {
-    // Check if the event belongs to our active line edit and is a FocusOut event
-    if (watched == m_active_text) {
-        if (event->type() == QEvent::KeyPress) {
-            QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
-            if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter) {
-                // Clear focus, which immediately triggers the QEvent::FocusOut block below!
-                m_active_text->clearFocus();
-                return true; // Handled
-            }
+    Q_ASSERT(event);
+    Q_ASSERT(watched);
+    if (watched != m_active_text) {
+        return QWidget::eventFilter(watched, event);
+    }
+    if (event->type() == QEvent::KeyPress) {
+        const auto *keyEvent = static_cast<QKeyEvent *>(event);
+
+        if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter) {
+            setFocus();   // triggers FocusOut on the editor, handled below
+            return true;
         }
-        if (event->type() == QEvent::FocusOut) {
-            if (!m_shape) {
-                return true;
-            }
-            m_shape->m_text = m_active_text->text();
-            // Clean up the temporary widget
+        if (keyEvent->key() == Qt::Key_Escape) {
+            // cancel: stop filtering first, so FocusOut doesn't save the text
+            m_active_text->removeEventFilter(this);
             m_active_text->deleteLater();
             m_active_text = nullptr;
-            // resize the TextShape based on the text length
-            m_shape.get()->zoomInOut(1.0);
-            m_shapes.push_back(std::move(m_shape));
-            update(); // Redraw canvas
+            m_shape.reset();
+            m_cursor_mgr.restoreCursor(Qt::CrossCursor);
+            setFocus();
+            update();
             return true;
         }
     }
-    // Pass all other unhandled events to the base class
-    return QWidget::eventFilter(watched, event);
+    else if (event->type() == QEvent::FocusOut && m_shape) {
+        // commit: reached by Return, a click elsewhere, etc.
+        m_shape->m_text = m_active_text->text();
+        m_active_text->deleteLater();
+        m_active_text = nullptr;
+        m_shape->zoomInOut(1.0);   // fit the frame to the text
+        m_shapes.push_back(std::move(m_shape));
+        m_cursor_mgr.restoreCursor(Qt::CrossCursor);
+        update();
+    }
+    return false;
 }
 
 void DrawingCanvas::resetInternalData() {

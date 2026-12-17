@@ -161,7 +161,7 @@ HandlePosition TextShape::hookTest(const QPointF& pt) const {
                            m_rect.top()   - Parameters::hookGap,
                            Parameters::rotation_handle,
                            Parameters::rotation_handle);
-    auto tol = Parameters::hookTolerance;
+    auto tol = Parameters::tolerance;
     if (hook_rect.adjusted(-tol, -tol, tol, tol).contains(local)) {
         return HandlePosition::RotationHook;
     }
