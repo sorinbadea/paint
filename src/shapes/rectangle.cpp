@@ -78,14 +78,22 @@ ShapeType RectangleShape::type() const {
 }
 
 void RectangleShape::serialize(QDataStream &out) const {
-    out << m_rectangle << m_pen << m_brush; // QDataStream natively supports Qt types!
+    out << m_rectangle << m_rotation_angle << m_pen << m_brush; // QDataStream natively supports Qt types!
 }
 
 void RectangleShape::deserialize(QDataStream &in) {
-    in >> m_rectangle >> m_pen >> m_brush;
+    in >> m_rectangle >> m_rotation_angle >> m_pen >> m_brush;
 }
 
-bool RectangleShape::contains(const QPointF &point) const{
+bool RectangleShape::contains(const QPointF &point) const {
+    // take into acount the rotation angle
+    const QPointF c = m_rectangle.center();
+    QTransform t;
+    t.translate(c.x(), c.y());
+    t.rotate(m_rotation_angle);
+    t.translate(-c.x(), -c.y());
+    const QPointF local = t.inverted().map(point);
+    return m_rectangle.contains(local);
     return m_rectangle.contains(point);
 }
 

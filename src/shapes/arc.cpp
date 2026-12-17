@@ -188,10 +188,11 @@ void ArcShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, c
 }
 
 void ArcShape::zoomInOut(const qreal& factor) {
-    // m_centerPoint computed in contains() method
-    m_startPoint = m_center + (m_startPoint - m_center) * factor;
+    const QLineF chord(m_startPoint, m_endPoint);
+    const QPointF center = chord.center();
+    m_startPoint = center + (m_startPoint - center) * factor;
     // Scale end point relative to centerPoint
-    m_endPoint = m_center + (m_endPoint - m_center) * factor;
+    m_endPoint = center + (m_endPoint - center) * factor;
 }
 
 HandlePosition ArcShape::hookTest(const QPointF& clickPos) const {

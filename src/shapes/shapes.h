@@ -18,7 +18,7 @@ namespace Parameters {
     constexpr qreal hit_padding = 4.0;       // hook test extra tollerance
     constexpr qreal text_padding = 4.0;      // text extra padding
     constexpr qreal min_radius = 4.0;        // Circle shape min radious
-    constexpr qreal handle_size = 8.0;       // resize handle size
+    constexpr qreal handle_size = 10.0;       // resize handle size
     constexpr qreal tolerance = 5;           // tollerance on hooking test
     constexpr qreal hookRadius    = 5.0;     // circle radius (matches draw)
     constexpr qreal hookGap       = 4.0;     // gap between line end and circle edge

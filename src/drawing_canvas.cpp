@@ -642,4 +642,11 @@ void DrawingCanvas::resetInternalData() {
     m_isDrawing = false;
     m_shapes.clear();
     m_group_shapes.clear();
+    if (m_active_text) {
+        m_active_text->removeEventFilter(this);
+        m_active_text->deleteLater();
+        m_active_text = nullptr;
+    }
+    m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
+    m_cursor_mgr.restoreCursor(Qt::CrossCursor);
 }

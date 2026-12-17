@@ -210,7 +210,7 @@ void LineShape::setShapeData(const ShapeData_t& shape_data) {
     assert(shape_data.start.has_value());
     assert(shape_data.end.has_value());
     m_line.setP1(shape_data.start.value());
-    m_line.setP1(shape_data.end.value());
+    m_line.setP2(shape_data.end.value());
 }
 
 void LineShape::setDrawingProperties(const drawing_properties_t& data) {

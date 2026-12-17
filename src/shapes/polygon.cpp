@@ -8,6 +8,7 @@ PolygonShape::PolygonShape(const QPen &pen, const QBrush& brush)
         m_pen.setJoinStyle(Qt::MiterJoin); // for sharp corners
         m_pen.setMiterLimit(10);
         m_rotation_angle = 0.0;
+        m_display_circle = false;
 }
 
 void PolygonShape::draw(QPainter &painter) const {
@@ -83,15 +84,22 @@ ShapeType PolygonShape::type() const {
 }
 
 void PolygonShape::serialize(QDataStream &out) const {
-    out << m_points << m_pen << m_brush;
+    out << m_points << m_rotation_angle << m_pen << m_brush; 
 }
 
 void PolygonShape::deserialize(QDataStream &in) {
-    in >> m_points >> m_pen >> m_brush;
+    in >> m_points >> m_rotation_angle >> m_pen >> m_brush;
 }
 
 bool PolygonShape::contains(const QPointF &point) const {
-    return m_points.containsPoint(point, Qt::OddEvenFill);
+    // take into account the rotation angle
+    const QPointF c = m_points.boundingRect().center();
+    QTransform t;
+    t.translate(c.x(), c.y());
+    t.rotate(m_rotation_angle);
+    t.translate(-c.x(), -c.y());
+    const QPointF local = t.inverted().map(point);
+    return m_points.containsPoint(local, Qt::OddEvenFill);
 }
 
 void PolygonShape::addPoint(const QPointF& qpoint) {
