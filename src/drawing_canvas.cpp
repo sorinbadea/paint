@@ -13,11 +13,11 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
     m_selected_shape(nullptr),
     m_pen_width(default_pen_width),
     m_drawing_color(Qt::blue),
-    m_selected_color(Qt::darkYellow),
+    m_selected_color(Qt::darkMagenta),
     m_brush_color(Qt::cyan),
     m_select_brush(QBrush(Qt::darkGray, Qt::DiagCrossPattern)),
     m_grouping_brush(QColor(100, 10, 0, 32)), // semi transparent brush
-    m_drawing_pen(QPen(m_selected_color, default_pen_width, Qt::DashLine)),
+    m_grouping_pen(QPen(Qt::darkGray, 2, Qt::DashLine)),
     m_pen_style(Qt::SolidLine),
     m_zoom_factor(1.0),
     m_active_text(nullptr),
@@ -26,22 +26,43 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
     {
         setBackgroundRole(QPalette::Base); 
         setAutoFillBackground(true);
+        setFocus();
     }
 
 // ----- called from main.cpp as user actions -----
 void DrawingCanvas::setMode(const ToolMode& mode) {
     m_mode = mode;
     m_isDrawing = false;
-    // reset any existing cursors
-    m_cursor_mgr.restoreCursor(Qt::CrossCursor);
     if (m_selected_shape != nullptr) {
         m_selected_shape = nullptr;
+        /*
+            the shape is selected;
+            reset the close hand cursor;
+        */
+        m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
+        update();
     }
-    if (m_shape && !m_group_shapes.empty()) {
-        // when a group is selected but the user wants to draw something
+    else if (m_shape && !m_group_shapes.empty()) {
+        /*
+            a group is selected but the user wants to draw something
+        */
         m_shape.reset();
         m_grouping = false;
         m_group_shapes.clear();
+        m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
+        update();
+    }
+    else if (m_active_text) {
+        /*
+            edit text, but not saved yet, commit and save it;
+        */
+        commitText();
+    }
+    else if (m_mode != ToolMode::Select && m_mode != ToolMode::None) {
+        /*
+            Start drawing a new shape
+        */
+        m_cursor_mgr.setCursor(Qt::CrossCursor);
     }
 }
 
@@ -53,7 +74,7 @@ void DrawingCanvas::setDrawingProperties(const drawing_properties_t& data) {
     }
     else
     {
-        // begin drawing;
+        // update current drawing tools
         m_brush_color   = data.brush_color.value_or(m_brush_color);
         m_drawing_color = data.line_color.value_or(m_drawing_color);
         m_pen_style     = data.pen_style.value_or(m_pen_style);
@@ -196,7 +217,6 @@ void DrawingCanvas::removeShape() {
     });
     assert(it != m_shapes.end());
     m_shapes.erase(it);
-    //QGuiApplication::restoreOverrideCursor();
     m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
     m_selected_shape = nullptr;
     update();
@@ -253,10 +273,6 @@ ToolMode DrawingCanvas::getToolMode() const {
     return m_mode;
 }
 
-const QColor& DrawingCanvas::getDrawingColor() const {
-    return m_drawing_color;
-}
-
 const unsigned& DrawingCanvas::getPenWidth() const {
     return m_pen_width;
 }
@@ -289,7 +305,7 @@ void DrawingCanvas::paintEvent(QPaintEvent *) {
         */
         if (it != m_group_shapes.end())
             // group drawing
-            shape->drawSelect(painter, ShapeCase::Grouped);
+            shape->drawSelect(painter, ShapeCtx::Grouped);
         else
             // normal drawing
             shape->draw(painter);
@@ -298,7 +314,7 @@ void DrawingCanvas::paintEvent(QPaintEvent *) {
         /*
         Draw the selected shape as the last one (Z-order)
         */
-        m_selected_shape->drawSelect(painter, ShapeCase::Selected);
+        m_selected_shape->drawSelect(painter, ShapeCtx::Selected);
     }
     /*
         in case of grouping, draw the rectangle group
@@ -319,7 +335,7 @@ void DrawingCanvas::paintEvent(QPaintEvent *) {
         previewData.end = current_pos;
         previewData.radius = std::hypot(current_pos.x() - start_pos.x(), current_pos.y() - start_pos.y());
         previewData.points = m_shape->getPoints();
-        previewData.pencil = m_drawing_pen;
+        previewData.pencil = QPen(m_drawing_color, m_pen_width, Qt::DashLine);
         previewData.brush = m_select_brush;
         m_shape->draw(painter, previewData);
     }
@@ -348,11 +364,11 @@ void DrawingCanvas::mousePressEvent(QMouseEvent *event) {
     }
     // Shape Manipulation (Resize or Move)
     else if (m_selected_shape) {
-        this->handleMousePressEvent(mousePos);
+        this->handleShapeOnMousePressEvent(mousePos);
         one_of_above = true;
     }
     else if (drawingShape(m_mode)) {
-        m_cursor_mgr.setCursor(Qt::CrossCursor);
+        //m_cursor_mgr.setCursor(Qt::CrossCursor);
         this->startDrawing(event->position());
         one_of_above = true;
     }
@@ -369,7 +385,7 @@ void DrawingCanvas::mousePressEvent(QMouseEvent *event) {
             const QPoint globalPos = mapToGlobal(mousePos.toPoint());
             m_selected_shape->toolHint(
                 globalPos,
-                QStringLiteral("Use the wheel to zoom-in zoom-out, click right for more actions")
+                QStringLiteral("Use the wheel to zoom-in zoom-out, use the keboard arrows to move he shape, click right for more actions")
             );
             update();
             event->accept();
@@ -394,7 +410,7 @@ void DrawingCanvas::mouseMoveEvent(QMouseEvent *event) {
         event->accept();
 
     } else if (m_selected_shape != nullptr) {
-        this->handleMouseMoveEvent(event->position());
+        this->handleShapeOnMouseMoveEvent(event->position());
         update();
         event->accept();
     }
@@ -425,52 +441,20 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent *event)  {
         update();
         event->accept();
     }
-    else if (m_shape && m_grouping) {
-        if (m_group_shapes.empty() || !m_shape->contains(event->position())) {
-            /* 
-                click outside the grouping rectangle;
-                Grouping is engaged but no shape selected;
-                clear the list containing the grouped shapes and flags;
-            */
-            m_grouping = false;
-            m_shape.reset();
-            m_group_shapes.clear();
-            m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
-            m_cursor_mgr.restoreCursor(Qt::CrossCursor);
-            update();
-            event->accept();
-        }
+    else if (m_shape && m_grouping && !m_shape->contains(event->position())) {
+        /* 
+            click outside the grouping rectangle;
+            Grouping is engaged but no shape selected;
+            clear the list containing the grouped shapes and flags;
+        */
+        m_grouping = false;
+        m_shape.reset();
+        m_group_shapes.clear();
+        m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
+        m_cursor_mgr.restoreCursor(Qt::CrossCursor);
+        update();
+        event->accept();
     }
-}
-
-void DrawingCanvas::wheelEvent(QWheelEvent *event) {
-    // Determine scroll direction (positive = scroll up/zoom in, negative = scroll down/zoom out)
-    int delta = event->angleDelta().y();
-    if (delta == 0) return; // Ignore horizontal scrolling
-    // Define the step ratio (e.g., 10% per wheel notch)
-    qreal stepFactor = (delta > 0) ? 1.10 : (1.0 / 1.10);
-    // 3. Update and clamp the accumulated zoom factor
-    qreal minZoom = 0.1;  // 10% minimum
-    qreal maxZoom = 10.0; // 2000% maximum
-    qreal zoom_factor = 1.0;
-    zoom_factor = qBound(minZoom, zoom_factor * stepFactor, maxZoom);
-    if(m_selected_shape) {
-        m_selected_shape->zoomInOut(zoom_factor);
-        // qDebug() << "zoom factor " << zoom_factor;
-        // Display the tooltip near the cursor
-        m_selected_shape->toolHint(event->globalPosition().toPoint(),
-            std::move(QString("Use the mouse wheel to zoom, click outside when done")));
-        // trigger a redraw
-        update();
-        event->accept();
-     }
-     // zoom the group of shapes
-     else if (m_group_shapes.size() > 0) {
-        for(const auto& shape : m_group_shapes)
-            shape->zoomInOut(zoom_factor);
-        update();
-        event->accept();
-     }
 }
 
 Shape* DrawingCanvas::getSelectedShape(const QPointF& point) {
@@ -563,7 +547,7 @@ bool DrawingCanvas::loadFromFile(const QString &filePath) {
 }
 
 void DrawingCanvas::logging(const std::string& message) {
-    #ifdef ENABLE_LOGGING
+    #if ENABLE_LOGGING
         qDebug() << message << "- drawing" << m_isDrawing << "- grouping" << m_grouping <<
             "grouped shapes" << m_group_shapes.size() << "-" <<
             "nb of shapes" << m_shapes.size() << "-" <<
@@ -583,11 +567,10 @@ void DrawingCanvas::openTextLineEditor(TextShape* shape, const QPointF& position
     }
     m_active_text = new QLineEdit(this);
     QFont editFont = m_active_text->font();
-    editFont.setPointSize(15);
+    editFont.setPointSize(17);
     m_active_text->setFont(editFont);
     const qreal pad = Parameters::text_padding;
     const QRectF text_frame = QRectF(position, QSizeF(text_width, text_height)).adjusted(-pad, -pad, pad, pad);
-    //const QRectF input_text = QRectF(position, QSizeF(text_width, text_height));
     shape->m_rect = text_frame;
     m_active_text->setGeometry(text_frame.toRect());
     m_active_text->setStyleSheet(
@@ -595,7 +578,7 @@ void DrawingCanvas::openTextLineEditor(TextShape* shape, const QPointF& position
         "   color: black;"
         "   background-color: white;"
         "   border: 2px solid black;"  // Correct order: width, style, color
-        "   padding: 4px 4px;"
+        "   padding: 3px 3px;"
         "}"
     );
     m_active_text->installEventFilter(this);
@@ -605,33 +588,55 @@ void DrawingCanvas::openTextLineEditor(TextShape* shape, const QPointF& position
 }
 
 bool DrawingCanvas::eventFilter(QObject *watched, QEvent *event) {
-    // Check if the event belongs to our active line edit and is a FocusOut event
-    if (watched == m_active_text) {
-        if (event->type() == QEvent::KeyPress) {
-            QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
-            if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter) {
-                // Clear focus, which immediately triggers the QEvent::FocusOut block below!
-                m_active_text->clearFocus();
-                return true; // Handled
-            }
-        }
-        if (event->type() == QEvent::FocusOut) {
-            if (!m_shape) {
-                return true;
-            }
-            m_shape->m_text = m_active_text->text();
-            // Clean up the temporary widget
-            m_active_text->deleteLater();
-            m_active_text = nullptr;
-            // resize the TextShape based on the text length
-            m_shape.get()->zoomInOut(1.0);
-            m_shapes.push_back(std::move(m_shape));
-            update(); // Redraw canvas
+    //qDebug() << "m_active_text"<< m_active_text << "watched"<< watched << "event type" << event->type();
+    if (!m_active_text || watched != m_active_text) {
+        return QWidget::eventFilter(watched, event);
+    }
+    if (event->type() == QEvent::KeyPress) {
+        const auto *keyEvent = static_cast<QKeyEvent *>(event);
+        if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter) {
+            setFocus();
             return true;
         }
+        if (keyEvent->key() == Qt::Key_Escape) {
+            cancelText();
+            return true;
+        }
+    } else if (event->type() == QEvent::FocusOut) {
+        const auto reason = static_cast<QFocusEvent *>(event)->reason();
+        qDebug() << "Focus Out event" << reason;
+        if (reason != Qt::ActiveWindowFocusReason) {
+            commitText();
+        }
     }
-    // Pass all other unhandled events to the base class
-    return QWidget::eventFilter(watched, event);
+    return false;
+}
+
+void DrawingCanvas::commitText() {
+    m_active_text->removeEventFilter(this);
+    const QString text = m_active_text->text();
+    m_active_text->deleteLater();
+    m_active_text = nullptr;
+
+    if (m_shape && !text.isEmpty()) {
+        m_shape->m_text = text;
+        m_shape->zoomInOut(1.0);
+        m_shapes.push_back(std::move(m_shape));
+        setFocus();
+    }
+    m_shape.reset(); // no-op if moved, discards otherwise
+    m_cursor_mgr.restoreCursor(Qt::CrossCursor);
+    update();
+}
+
+void DrawingCanvas::cancelText() {
+    m_active_text->removeEventFilter(this);
+    m_active_text->deleteLater();
+    m_active_text = nullptr;
+    m_shape.reset();
+    m_cursor_mgr.restoreCursor(Qt::CrossCursor);
+    setFocus();
+    update();
 }
 
 void DrawingCanvas::resetInternalData() {

@@ -7,3 +7,4 @@ QtPaint_autogen/
 cmake_install.cmake
 .DS_Store
 screenshots/.DS_Store
+build/

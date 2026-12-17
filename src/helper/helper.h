@@ -41,12 +41,15 @@ bool isPolygonInsideRect(const QPolygonF &polygon, const QRectF &rectangle);
 
 /*
     Draw the rectangle handlers (hooks) around a shape
+    TO BE moved in a render class !
 */
 void drawHandlers(QPainter& painter, const QRectF& rectangle, const QPen& pen, const QBrush& brush);
 
-void drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label);
+void drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color);
 
 void drawCircleHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label);
+
+void drawRotationPreview(QPainter& painter, const QPointF& position, const qreal& radius, const QPen& pen);
 
 /*
     Geometry computation

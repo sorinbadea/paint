@@ -79,7 +79,7 @@ QString getHandleName(const HandlePosition handle) {
             return QString("End Point");
             break;
         case HandlePosition::RotationHook:
-            return QString("Arc Hook");
+            return QString("Rotation Hook");
             break;
         default:
             return QString("Error, unknown handle");
@@ -131,10 +131,10 @@ void drawHandlers(QPainter& painter, const QRectF& rectangle, const QPen& pen, c
     }
 }
 
-void drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color, const QString& label) {
-    Q_UNUSED(label);
+void drawRectHandle(QPainter& painter, const QPointF& pt, const QColor& color) {
     painter.setBrush(color);
     painter.setPen(QPen(Qt::white, 2.5));
+    //test painter.setPen(QGuiApplication::palette().color(QPalette::Highlight));
     painter.drawRoundedRect(QRectF(pt, QSizeF(Parameters::rotation_handle, Parameters::rotation_handle)),5.0,5.0);
 }
 
@@ -143,6 +143,12 @@ void drawCircleHandle(QPainter& painter, const QPointF& pt, const QColor& color,
     painter.setBrush(color);
     painter.setPen(QPen(Qt::white, 2.5));
     painter.drawEllipse(pt, Parameters::handle_size, Parameters::handle_size);
+}
+
+void drawRotationPreview(QPainter& painter, const QPointF& position, const qreal& radius, const QPen& pen) {
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);        // outline only
+    painter.drawEllipse(position, radius, radius);
 }
 
 HandlePosition rectHookTest(const QPointF& pt, const QRectF rectangle, const qreal& rotation_angle) {

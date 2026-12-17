@@ -51,7 +51,7 @@ void PolygonShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     painter.restore();
 }
 
-void PolygonShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
+void PolygonShape::drawSelect(QPainter &painter, const ShapeCtx sc) const {
     painter.save();
     QPointF pivot = m_points.boundingRect().center();
     painter.translate(pivot);
@@ -61,20 +61,18 @@ void PolygonShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.setBrush(m_shape_select_brush);
     painter.drawPolygon(m_points);
     
-    if (sc == ShapeCase::Selected) {
+    if (sc == ShapeCtx::Selected) {
         QRectF frameRect = m_points.boundingRect();
         // draw resize handlers
         drawHandlers(painter, frameRect, m_hook_pen, m_hook_brush);
         // --- Rotation circle ----
         if (m_display_circle) {
             const double radius = std::hypot(frameRect.width(), frameRect.height()) / 2.0;
-            painter.setPen(m_circle_pen);
-            painter.setBrush(Qt::NoBrush);        // outline only
-            painter.drawEllipse(frameRect.center(), radius, radius);
+            drawRotationPreview(painter, frameRect.center(), radius, m_circle_pen);
         }
         // draw rotation hook
         QPointF point = QPointF(frameRect.right() + Parameters::hookGap, frameRect.top() - Parameters::hookGap);
-        drawRectHandle(painter, point, Qt::blue, "Hook");
+        drawRectHandle(painter, point, Qt::blue);
     }
     painter.restore();
 }

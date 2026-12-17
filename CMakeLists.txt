@@ -53,8 +53,8 @@ else()
     target_compile_options(QtPaint PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-option(ENABLE_LOGGING "Enable verbose logging" ON)
-target_compile_definitions(QtPaint PRIVATE ENABLE_LOGGING)
+option(ENABLE_LOGGING "Enable verbose logging" OFF)
+target_compile_definitions(QtPaint PRIVATE ENABLE_LOGGING=$<BOOL:${ENABLE_LOGGING}>)
 
 #if(ENABLE_ASAN AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 #    target_compile_options(QtPaint PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)

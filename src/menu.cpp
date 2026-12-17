@@ -226,7 +226,7 @@ void MainWindow::createToolbars() {
             return createLinePreviewIcon(Qt::SolidLine, w,  QSize(48, 20), Qt::black); 
         }, 
         2,  // initialWidth
-        // Callback signature only receives (int width)
+            // Callback signature only receives (int width)
         [this](int width) {
             drawing_properties_t data;
             data.pen_width = width;

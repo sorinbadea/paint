@@ -166,7 +166,6 @@ void MainWindow::connectPenStyleSubmenu(QMenu& contextMenu, const QFont& font) {
         act->setIconVisibleInMenu(true);
         // Handle selection
         connect(act, &QAction::triggered, this, [this, style]() {
-            m_pen_style = style;
             drawing_properties_t data;
             data.pen_style = style;
             m_canvas->setDrawingProperties(data);

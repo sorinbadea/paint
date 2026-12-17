@@ -2,8 +2,9 @@
 #include "helper.h"
 
 // ========================== LINE SHAPE ==========================
-LineShape::LineShape(const QLineF &line, const QPen &pen, const QBrush& brush)
-    : Shape(pen, brush), m_line(line), m_draw_circle(false) {
+LineShape::LineShape(const QPointF &startPoint, const QPointF& endPoint, const QPen &pen, const QBrush& brush)
+    : Shape(pen, brush), m_draw_circle(false) {
+        m_line = QLineF(startPoint, endPoint);
         m_pen.setJoinStyle(Qt::MiterJoin); // for sharp corners
         m_pen.setMiterLimit(10);
     }
@@ -11,10 +12,10 @@ LineShape::LineShape(const QLineF &line, const QPen &pen, const QBrush& brush)
 void LineShape::draw(QPainter &painter) const {
     painter.save();
     painter.setPen(m_pen);
-    if (!m_endpoint.endPoint.has_value())
-        painter.drawLine(m_line);
-    else
+    if (m_endpoint.endPoint.has_value()) {
         drawArrowWidhEndPoint(painter);
+    }
+    painter.drawLine(m_line);
     if (m_endpoint.basePoint.has_value()) {
         drawBaseEndpoints(painter);
     }
@@ -28,12 +29,11 @@ void LineShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     painter.save();
     QLineF line(*shape_data.start, *shape_data.end);
     painter.setPen(shape_data.pencil);
-    painter.setBrush(shape_data.brush);
     painter.drawLine(line);
     painter.restore();
 }
 
-void LineShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
+void LineShape::drawSelect(QPainter &painter, const ShapeCtx sc) const {
     painter.save();
     painter.setPen(m_shape_select_pencil);
     painter.drawLine(m_line);
@@ -48,20 +48,16 @@ void LineShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     if (m_draw_circle) {
         const QPointF pivot = m_line.center();   // midpoint of the line
         // --- Rotation circle --- //
-        const qreal rotRadius = m_line.length()/2.0 + Parameters::hookGap;
-        painter.setPen(m_circle_pen);
-        painter.setBrush(Qt::NoBrush);           // outline only, don't fill
-        painter.drawEllipse(pivot, rotRadius, rotRadius);
+        const qreal radius = m_line.length()/2.0 + Parameters::hookGap;
+        drawRotationPreview(painter, pivot, radius, m_circle_pen);
     }
 
-    if(sc == ShapeCase::Selected) {
-        // rotation hook
-        drawRectHandle(painter, rotationHandlerPoint(), Qt::blue, "Hook");
+    if(sc == ShapeCtx::Selected) {
         // rectangle resize hooks
-        painter.setPen(m_hook_pen);
-        painter.setBrush(m_hook_brush);
         drawCircleHandle(painter, hookCenter(HandlePosition::StartPoint), Qt::red, "Start");
         drawCircleHandle(painter, hookCenter(HandlePosition::EndPoint), Qt::red, "Start");
+        // rotation hook
+        drawRectHandle(painter, rotationHandlerPoint(), Qt::blue);
     }
     painter.restore();
 }
@@ -265,7 +261,6 @@ void LineShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, 
             t.translate(-c.x(), -c.y());
 
             m_line = QLineF(t.map(m_line.p1()), t.map(m_line.p2()));   // length unchanged
-            qDebug() << "line length"<< m_line.length();
             break;
         }
         default:

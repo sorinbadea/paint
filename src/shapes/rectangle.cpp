@@ -41,7 +41,7 @@ void RectangleShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     painter.restore();
 }
 
-void RectangleShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
+void RectangleShape::drawSelect(QPainter &painter, const ShapeCtx sc) const {
     painter.save();
     // rotate the rectangle, if necessary
     QPointF pivot = m_rectangle.center();
@@ -52,19 +52,17 @@ void RectangleShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.setBrush(m_shape_select_brush);
     painter.drawRect(m_rectangle);
 
-    if (sc == ShapeCase::Selected) {
+    if (sc == ShapeCtx::Selected) {
         // draw hooking points around the shape
         drawHandlers(painter, m_rectangle, m_hook_pen, m_hook_brush);
         // --- Rotation circle ----
         if (m_display_circle) {
             const double radius = std::hypot(m_rectangle.width(), m_rectangle.height()) / 2.0;
-            painter.setPen(m_circle_pen);
-            painter.setBrush(Qt::NoBrush);        // outline only
-            painter.drawEllipse(m_rectangle.center(), radius, radius);
+            drawRotationPreview(painter, m_rectangle.center(), radius, m_circle_pen);
         }
         // draw the blue handle for rotation
         QPointF point = QPointF(m_rectangle.right() + Parameters::hookGap, m_rectangle.top() - Parameters::hookGap);
-        drawRectHandle(painter, point, Qt::blue, "Hook");
+        drawRectHandle(painter, point, Qt::blue);
     }
     painter.restore();
 }
@@ -139,41 +137,54 @@ void RectangleShape::moveRelative(const QPointF &delta) {
 }
 
 void RectangleShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
-    double deltaDegrees;
-    QPointF start, center, current;
-    QPointF delta = endPoint - startPoint;
-    // AI generated and adapted code
-    qreal topEnlarge    = -delta.y(); // Moving UP (-y) ENLARGES top
-    qreal bottomEnlarge =  delta.y(); // Moving DOWN (+y) ENLARGES bottom
-    qreal leftEnlarge   = -delta.x(); // Moving LEFT (-x) ENLARGES left
-    qreal rightEnlarge  =  delta.x(); // Moving RIGHT (+x) ENLARGES right
+    // AI generated
+    if (hp == HandlePosition::RotationHook) {
+        const QPointF center  = m_rectangle.center();
+        const double  delta   = computeRotationAngle(startPoint - center, endPoint - center);
+        setRotationAngle(delta);
+        return;
+    }
 
+    // 1. Screen delta -> local delta (undo the shape's rotation).
+    //    Assumes the shape is painted with painter.rotate(m_rotationAngle) around the center.
+    QTransform inv;
+    inv.rotate(-m_rotation_angle);                 // pure rotation, fine for a vector
+    const QPointF d = inv.map(endPoint - startPoint);
+
+    // 2. Remember where the fixed (opposite) point is in world space.
+    QPointF anchorLocal;
     switch (hp) {
-        case HandlePosition::TopCenter:
-            // Moving mouse up (-delta.y) moves top higher
-            m_rectangle.setTop(m_rectangle.top() - topEnlarge);
-            break;
-        case HandlePosition::BottomCenter:
-            m_rectangle.setBottom(m_rectangle.bottom() + bottomEnlarge);
-            break;
-        case HandlePosition::LeftCenter:
-            m_rectangle.setLeft(m_rectangle.left() - leftEnlarge);
-            break;
-        case HandlePosition::RightCenter:
-            m_rectangle.setRight(m_rectangle.right() + rightEnlarge);
-            break;
-        case HandlePosition::RotationHook:
-            center = m_rectangle.center();
-            start = startPoint - center;
-            current = endPoint - center;
-            deltaDegrees = computeRotationAngle(start, current);
-            setRotationAngle(deltaDegrees);
-            // qDebug() << "====> Rotation angle" << deltaDegrees;
-            break;
+        case HandlePosition::TopCenter:    anchorLocal = QPointF(m_rectangle.center().x(), m_rectangle.bottom()); break;
+        case HandlePosition::BottomCenter: anchorLocal = QPointF(m_rectangle.center().x(), m_rectangle.top());    break;
+        case HandlePosition::LeftCenter:   anchorLocal = QPointF(m_rectangle.right(),  m_rectangle.center().y()); break;
+        case HandlePosition::RightCenter:  anchorLocal = QPointF(m_rectangle.left(),   m_rectangle.center().y()); break;
         default:
             qDebug() << "Weird, unknown handle!";
             return;
     }
+    const QPointF anchorWorldBefore = localToWorld(anchorLocal);
+
+    // 3. Resize in local space: same logic as before, but with the local delta.
+    switch (hp) {
+        case HandlePosition::TopCenter:    m_rectangle.setTop(m_rectangle.top()       + d.y()); break;
+        case HandlePosition::BottomCenter: m_rectangle.setBottom(m_rectangle.bottom() + d.y()); break;
+        case HandlePosition::LeftCenter:   m_rectangle.setLeft(m_rectangle.left()     + d.x()); break;
+        case HandlePosition::RightCenter:  m_rectangle.setRight(m_rectangle.right()   + d.x()); break;
+        default: break;
+    }
+
+    // 4. The center moved, so the pivot moved: shift the rect so the anchor stays put on screen.
+    const QPointF anchorWorldAfter = localToWorld(anchorLocal);
+    m_rectangle.translate(anchorWorldBefore - anchorWorldAfter);
+}
+
+QPointF RectangleShape::localToWorld(const QPointF& p) const {
+    const QPointF c = m_rectangle.center();
+    QTransform t;
+    t.translate(c.x(), c.y());
+    t.rotate(m_rotation_angle);
+    t.translate(-c.x(), -c.y());
+    return t.map(p);
 }
 
 void RectangleShape::setRotationAngle(const double& rotation_angle) {

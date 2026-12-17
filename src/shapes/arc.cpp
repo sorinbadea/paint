@@ -10,7 +10,7 @@ std::unique_ptr<Shape> ArcShape::clone() const {
     return std::make_unique<ArcShape>(*this);
 }
 
-void ArcShape::drawArc(QPainter &painter, const QPen& pencil, ShapeCase sc) const {
+void ArcShape::drawArc(QPainter &painter, const QPen& pencil, ShapeCtx sc) const {
 
     const QLineF line(m_startPoint, m_endPoint);
     const qreal diameter = line.length();
@@ -27,28 +27,27 @@ void ArcShape::drawArc(QPainter &painter, const QPen& pencil, ShapeCase sc) cons
     painter.setBrush(Qt::NoBrush);
     painter.drawArc(bounds, qRound(startAngle() * 16), qRound(m_sweep * 16));
 
-    if (sc == ShapeCase::Drawing) {
+    if (sc == ShapeCtx::Drawing) {
         painter.setPen(QPen(Qt::gray, 1, Qt::DashLine));
         // draw the arc diameter
         painter.drawLine(line);
         drawCircleHandle(painter, m_startPoint, Qt::red, "Start");
         drawCircleHandle(painter, m_endPoint, Qt::red, "End");
     }
-    else if (sc == ShapeCase::Selected) {
+    else if (sc == ShapeCtx::Selected) {
         painter.setPen(QPen(Qt::gray, 1, Qt::DashLine));
         painter.drawLine(line);
         drawCircleHandle(painter, m_startPoint, Qt::red, "Start");
         drawCircleHandle(painter, m_endPoint, Qt::red, "End");
         // include the rotation hook
-        drawRectHandle(painter, hookPosition(), Qt::blue, "Hook");
+        drawRectHandle(painter, hookPosition(), Qt::blue);
     }
 }
 
 void ArcShape::draw(QPainter &painter) const {
     painter.save();
     painter.setPen(m_pen);
-    painter.setBrush(m_brush);
-    drawArc(painter, m_pen, ShapeCase::Final);
+    drawArc(painter, m_pen, ShapeCtx::Final);
     painter.restore();
 }
 
@@ -59,14 +58,13 @@ void ArcShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
 
     painter.save();
     painter.setPen(shape_data.pencil);
-    painter.setBrush(shape_data.brush);
     m_startPoint = *shape_data.start;
     m_endPoint = *shape_data.end;
-    drawArc(painter, shape_data.pencil, ShapeCase::Drawing);
+    drawArc(painter, shape_data.pencil, ShapeCtx::Drawing);
     painter.restore();
 }
 
-void ArcShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
+void ArcShape::drawSelect(QPainter &painter, const ShapeCtx sc) const {
     painter.save();
     drawArc(painter, m_shape_select_pencil, sc);
     painter.restore();
@@ -170,7 +168,7 @@ void ArcShape::moveRelative(const QPointF &delta) {
 }
 
 void ArcShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, const HandlePosition hp) {
-    qDebug() << "resize shape, handle " << getHandleName(hp) <<  "sweep angle" << m_sweep << "start point" << startPoint << "endPoint" << endPoint;
+    // qDebug() << "resize shape, handle " << getHandleName(hp) <<  "sweep angle" << m_sweep << "start point" << startPoint << "endPoint" << endPoint;
     QPointF delta = endPoint - startPoint;
     if (hp == HandlePosition::StartPoint)
         m_startPoint += delta;
@@ -182,7 +180,7 @@ void ArcShape::resizeShape(const QPointF& startPoint, const QPointF& endPoint, c
         const qreal current = startAngle() + m_sweep;
         const qreal change = std::remainder(mouse - current, 360.0);
         m_sweep = qBound(-360.0, m_sweep + change, 360.0);
-        }
+    }
     else
         qDebug() << __FUNCTION__ << " Unknown handle..";
 }

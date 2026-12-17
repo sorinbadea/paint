@@ -18,12 +18,14 @@ namespace Parameters {
     constexpr qreal hit_padding = 4.0;       // hook test extra tollerance
     constexpr qreal text_padding = 4.0;      // text extra padding
     constexpr qreal min_radius = 4.0;        // Circle shape min radious
-    constexpr qreal handle_size = 10.0;       // resize handle size
+    constexpr qreal handle_size = 8.0;       // resize handle size
     constexpr qreal tolerance = 5;           // tollerance on hooking test
     constexpr qreal hookRadius    = 5.0;     // circle radius (matches draw)
     constexpr qreal hookGap       = 4.0;     // gap between line end and circle edge
-    constexpr qreal hookTolerance = 3.0;     // extra pixels to make clicking easier
     constexpr qreal rotation_handle = 15;    // extra pixels to make clicking easier
+    constexpr qreal m_min_zoom = 0.1;  // 10% minimum
+    constexpr qreal m_max_zoom = 10.0; // 2000% maximum
+    constexpr qreal default_width = 2.0; 
 };
 
 enum class ToolMode {
@@ -63,7 +65,7 @@ enum class ArrowEndPoint : uint8_t {
     EmptyArrow,
 };
 
-enum class ShapeCase : uint8_t {
+enum class ShapeCtx : uint8_t {
     Selected,
     Grouped,
     Drawing,
@@ -129,7 +131,7 @@ public:
     /*
         render shape when the shape is selected
     */
-    virtual void drawSelect(QPainter &painter, const ShapeCase) const = 0;
+    virtual void drawSelect(QPainter &painter, const ShapeCtx) const = 0;
 
     // check if the current position overlaps an existing shape
     virtual bool contains(const QPointF &point) const = 0;
@@ -171,11 +173,11 @@ public:
 class LineShape : public Shape {
 public:
     LineShape() = default;
-    LineShape(const QLineF &line, const QPen &pen, const QBrush& brush);
+    LineShape(const QPointF &startPoint, const QPointF& endPoint, const QPen &pen, const QBrush& brush);
     std::unique_ptr<Shape> clone() const override;
     void draw(QPainter &painter) const override;
     void draw(QPainter &painter, const ShapeData_t& shape_data) override;
-    void drawSelect(QPainter &painter, const ShapeCase) const override;
+    void drawSelect(QPainter &painter, const ShapeCtx) const override;
     ShapeType type() const override;
     bool contains(const QPointF &point) const override;
     HandlePosition hookTest(const QPointF& pt) const override;
@@ -210,7 +212,7 @@ public:
     std::unique_ptr<Shape> clone() const override;
     void draw(QPainter &painter) const override;
     void draw(QPainter &painter, const ShapeData_t& shape_data) override;
-    void drawSelect(QPainter &painter, const ShapeCase) const override;
+    void drawSelect(QPainter &painter, const ShapeCtx) const override;
     ShapeType type() const override;
     HandlePosition hookTest(const QPointF& pt) const override;
     bool contains(const QPointF &point) const override;
@@ -239,7 +241,7 @@ public:
     std::unique_ptr<Shape> clone() const override;
     void draw(QPainter &painter) const override;
     void draw(QPainter &painter, const ShapeData_t& shape_data) override;
-    void drawSelect(QPainter &painter, const ShapeCase) const override;
+    void drawSelect(QPainter &painter, const ShapeCtx) const override;
     ShapeType type() const override;
     HandlePosition hookTest(const QPointF& pt) const override;
     bool contains(const QPointF &point) const override;
@@ -260,8 +262,9 @@ private:
     double m_rotation_angle;
     bool m_display_circle;
     // methods
-    bool markerContainsPoint(const QPointF& local) const;
+    //bool markerContainsPoint(const QPointF& local) const;
     void setRotationAngle(const double& rotation_angle);
+    QPointF localToWorld(const QPointF& p) const;
     QTransform rotationTransform() const;
 };
 
@@ -272,7 +275,7 @@ public:
     std::unique_ptr<Shape> clone() const override;
     void draw(QPainter &painter) const override;
     void draw(QPainter &painter, const ShapeData_t& shape_data) override;
-    void drawSelect(QPainter &painter, const ShapeCase) const override;
+    void drawSelect(QPainter &painter, const ShapeCtx) const override;
     ShapeType type() const override;
     HandlePosition hookTest(const QPointF& pt) const override;
     bool contains(const QPointF &point) const override;
@@ -302,7 +305,7 @@ public:
     std::unique_ptr<Shape> clone() const override;
     void draw(QPainter &painter) const override;
     void draw(QPainter &painter, const ShapeData_t& shape_data) override;
-    void drawSelect(QPainter &painter, const ShapeCase) const override;
+    void drawSelect(QPainter &painter, const ShapeCtx) const override;
     ShapeType type() const override;
     HandlePosition hookTest(const QPointF& pt) const override;
     bool contains(const QPointF &point) const override;
@@ -326,7 +329,7 @@ private:
 
     qreal startAngle() const;
     QPointF hookPosition() const;
-    void drawArc(QPainter &painter, const QPen& pencil, ShapeCase) const;
+    void drawArc(QPainter &painter, const QPen& pencil, ShapeCtx) const;
 };
 
 class TextShape : public Shape {
@@ -336,7 +339,7 @@ public:
     std::unique_ptr<Shape> clone() const override;
     void draw(QPainter &painter) const override;
     void draw(QPainter &painter, const ShapeData_t& shape_data) override;
-    void drawSelect(QPainter &painter, const ShapeCase) const override;
+    void drawSelect(QPainter &painter, const ShapeCtx) const override;
     ShapeType type() const override;
     HandlePosition hookTest(const QPointF& pt) const override;
     bool contains(const QPointF &point) const override;

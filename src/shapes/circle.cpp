@@ -31,7 +31,7 @@ void CircleShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     }
 }
 
-void CircleShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
+void CircleShape::drawSelect(QPainter &painter, const ShapeCtx sc) const {
     if (m_radius_x <= 0.0 || m_radius_y <= 0)
         return;
     painter.save();
@@ -41,7 +41,7 @@ void CircleShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.drawEllipse(m_center, m_radius_x, m_radius_y);
 
     // Draw small handle rectangles centered on each point
-    if (sc == ShapeCase::Selected) {
+    if (sc == ShapeCtx::Selected) {
         // 2. Compute the 4 handle midpoints on the circle perimeter
         const QPointF topCenter(m_center.x(), m_center.y() - m_radius_y);
         const QPointF rightCenter(m_center.x() + m_radius_x, m_center.y());

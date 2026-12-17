@@ -4,7 +4,7 @@
 // ========================== TEXT SHAPE ==========================
 TextShape::TextShape(const QPen &pen) :
     Shape(pen, Qt::NoBrush) {
-    m_font = QFont("Arial", 15, true);
+    m_font = QFont("Arial", 17, true);
     m_rotation_angle = 0.0;
     m_color = pen.color();
     m_draw_circle = false;
@@ -34,7 +34,7 @@ void TextShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
     painter.restore();
 }
 
-void TextShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
+void TextShape::drawSelect(QPainter &painter, const ShapeCtx sc) const {
     painter.save();
     QPointF pivot = m_rect.center();
     painter.translate(pivot);
@@ -46,17 +46,15 @@ void TextShape::drawSelect(QPainter &painter, const ShapeCase sc) const {
     painter.setFont(m_font);
     painter.drawText(m_rect, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_text);
 
-    if (sc == ShapeCase::Selected) {
+    if (sc == ShapeCtx::Selected) {
         // draw rotation hook
         QPointF point = QPointF(m_rect.right() + Parameters::hookGap, m_rect.top() - Parameters::hookGap);
-        drawRectHandle(painter, point, Qt::blue, "Hook");
+        drawRectHandle(painter, point, Qt::blue);
     }
     if (m_draw_circle) {
         // --- Rotation circle ----
-        const double rotation_Radius = std::hypot(m_rect.width(), m_rect.height()) / 2.0;
-        painter.setPen(m_circle_pen);
-        painter.setBrush(Qt::NoBrush);        // outline only
-        painter.drawEllipse(pivot, rotation_Radius, rotation_Radius);
+        const double radius = std::hypot(m_rect.width(), m_rect.height()) / 2.0;
+        drawRotationPreview(painter, pivot, radius, m_circle_pen);
     }
     painter.restore();
 }
@@ -161,7 +159,7 @@ HandlePosition TextShape::hookTest(const QPointF& pt) const {
                            m_rect.top()   - Parameters::hookGap,
                            Parameters::rotation_handle,
                            Parameters::rotation_handle);
-    auto tol = Parameters::hookTolerance;
+    auto tol = Parameters::tolerance;
     if (hook_rect.adjusted(-tol, -tol, tol, tol).contains(local)) {
         return HandlePosition::RotationHook;
     }

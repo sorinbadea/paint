@@ -4,6 +4,7 @@
 #include <QFontDialog>
 #include <QToolTip>
 #include <QWidget>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QFile>
 #include <vector>
@@ -41,7 +42,6 @@ public:
     Shape* isShapeSelected() const;
     bool isGrouping() const;
     ToolMode getToolMode() const;
-    const QColor& getDrawingColor() const;
     const unsigned& getPenWidth() const;
     // context menu actions
     void cloneShape();   // Copy/Paste
@@ -53,6 +53,7 @@ public:
     
 protected:
     // methods called by QT
+    void keyPressEvent(QKeyEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *event) override;
@@ -82,13 +83,19 @@ private:
     void openTextLineEditor(TextShape* shape, const QPointF& position);
 
     // mouse events handling by the selected shape
-    void handleMousePressEvent(const QPointF&);
-    void handleMouseMoveEvent(const QPointF&);
+    void handleShapeOnMousePressEvent(const QPointF&);
+    void handleShapeOnMouseMoveEvent(const QPointF&);
+
+    // handle Mouse release event
     void handleMouseReleaseEvent(const QPointF&);
 
     // drawing mode, start and mouse move handling
     void startDrawing(const QPointF& position);
     void handleDrawingOnMouseMove(const QPointF& position);
+
+    // text handling
+    void commitText();
+    void cancelText();
 
     /* ---------------  Attributes  --------------- */
     // drawing mode, Circle, Line, Selection..
@@ -127,8 +134,8 @@ private:
     QColor       m_brush_color;
     QBrush       m_select_brush;
     QBrush       m_grouping_brush;
-    QPen         m_drawing_pen;
-    Qt::PenStyle m_pen_style;
+    QPen         m_grouping_pen;
+    Qt::PenStyle m_pen_style;   // apply only to the selected shape, for now
 
     // zoom factor, <1 zoom in, >1 zoom out
     qreal        m_zoom_factor;
