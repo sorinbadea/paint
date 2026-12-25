@@ -40,6 +40,8 @@ void DrawingCanvas::setMode(const ToolMode& mode) {
             reset the close hand cursor;
         */
         m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
+        if (m_shape)
+            m_shape.reset();
         update();
     }
     else if (m_shape && !m_group_shapes.empty()) {
@@ -240,7 +242,6 @@ void DrawingCanvas::removeShape() {
  }
 
 void DrawingCanvas::cloneShape() {
-    assert(m_shape == nullptr);
     assert(m_selected_shape != nullptr);
     m_shape = m_selected_shape->clone();
     QPointF delta = QPointF(clone_x_offset, clone_y_offset);
@@ -461,7 +462,7 @@ Shape* DrawingCanvas::getSelectedShape(const QPointF& point) {
     if (m_shapes.empty())
         return nullptr;
 
-    for (auto it = m_shapes.begin(); it != m_shapes.end(); it++) {
+    for (auto it = m_shapes.rbegin(); it != m_shapes.rend(); ++it) {
         Shape* shape = it->get();
         if (shape->contains(point)) {
             return shape;
