@@ -40,6 +40,8 @@ void DrawingCanvas::setMode(const ToolMode& mode) {
             reset the close hand cursor;
         */
         m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
+        if (m_shape)
+            m_shape.reset();
         update();
     }
     else if (m_shape && !m_group_shapes.empty()) {
@@ -104,7 +106,7 @@ void DrawingCanvas::undoLast() {
 
 void DrawingCanvas::clearAll() {
     // reset all
-    resetInternalData();
+    resetInternalData(true);
     update();
 }
 
@@ -240,7 +242,6 @@ void DrawingCanvas::removeShape() {
  }
 
 void DrawingCanvas::cloneShape() {
-    assert(m_shape == nullptr);
     assert(m_selected_shape != nullptr);
     m_shape = m_selected_shape->clone();
     QPointF delta = QPointF(clone_x_offset, clone_y_offset);
@@ -461,7 +462,7 @@ Shape* DrawingCanvas::getSelectedShape(const QPointF& point) {
     if (m_shapes.empty())
         return nullptr;
 
-    for (auto it = m_shapes.begin(); it != m_shapes.end(); it++) {
+    for (auto it = m_shapes.rbegin(); it != m_shapes.rend(); ++it) {
         Shape* shape = it->get();
         if (shape->contains(point)) {
             return shape;
@@ -502,7 +503,8 @@ bool DrawingCanvas::loadFromFile(const QString &filePath) {
         return false;
     }
     // clear all
-    resetInternalData();
+    resetInternalData(false);
+    m_tmp_shapes.clear();
     for (quint32 i = 0; i < count; ++i) {
         quint32 rawType = 0;
         in >> rawType;
@@ -539,7 +541,14 @@ bool DrawingCanvas::loadFromFile(const QString &filePath) {
             if (in.status() != QDataStream::Ok)
                 result = false;
             else
-                m_shapes.push_back(std::move(shape));
+                m_tmp_shapes.push_back(std::move(shape));
+        }
+    }
+    if (result) {
+        // now safely clear all existing shapes
+        m_shapes.clear();
+        for (const auto& s : m_tmp_shapes) {
+            m_shapes.push_back(s->clone());
         }
     }
     update(); // Refresh widget canvas
@@ -617,7 +626,6 @@ void DrawingCanvas::commitText() {
     const QString text = m_active_text->text();
     m_active_text->deleteLater();
     m_active_text = nullptr;
-
     if (m_shape && !text.isEmpty()) {
         m_shape->m_text = text;
         m_shape->zoomInOut(1.0);
@@ -639,13 +647,14 @@ void DrawingCanvas::cancelText() {
     update();
 }
 
-void DrawingCanvas::resetInternalData() {
+void DrawingCanvas::resetInternalData(bool destroy_shapes) {
     // clear all
     m_shape.reset();
     m_selected_shape = nullptr;
     m_grouping = false;
     m_isDrawing = false;
-    m_shapes.clear();
+    if (destroy_shapes)
+        m_shapes.clear();
     m_group_shapes.clear();
     if (m_active_text) {
         m_active_text->removeEventFilter(this);

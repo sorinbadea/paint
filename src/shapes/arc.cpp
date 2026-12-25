@@ -36,6 +36,7 @@ void ArcShape::drawArc(QPainter &painter, const QPen& pencil, ShapeCtx sc) const
     }
     else if (sc == ShapeCtx::Selected) {
         painter.setPen(QPen(Qt::gray, 1, Qt::DashLine));
+        // draw the arc diameter
         painter.drawLine(line);
         drawCircleHandle(painter, m_startPoint, Qt::red, "Start");
         drawCircleHandle(painter, m_endPoint, Qt::red, "End");
@@ -158,8 +159,10 @@ void ArcShape::setDrawingProperties(const drawing_properties_t& data) {
         m_pen.setColor(data.line_color.value());
     else if (data.pen_style.has_value())
         m_pen.setStyle(data.pen_style.value());
-    else if (data.pen_width.has_value())
-        m_pen.setWidth(data.pen_width.value());
+    else if (data.pen_width.has_value()) {
+        m_pen.setWidthF(data.pen_width.value());
+        m_shape_select_pencil.setWidthF(data.pen_width.value());
+    }
 }  
 
 void ArcShape::moveRelative(const QPointF &delta) {

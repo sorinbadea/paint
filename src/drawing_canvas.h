@@ -64,7 +64,7 @@ protected:
 
 private:
     // reset shape related informations
-    void resetInternalData();
+    void resetInternalData(bool);
 
     // paint grid
     void rebuildGridCache();
@@ -115,6 +115,9 @@ private:
 
     // list of existing shapes
     std::list<std::unique_ptr<Shape>> m_shapes;
+
+    // temporary list of existing shapes
+    std::list<std::unique_ptr<Shape>> m_tmp_shapes;
 
     /*
         new shape beeing drawn, including grouping rectangle
