@@ -15,9 +15,9 @@ class DrawingCanvas;
 
 namespace Parameters {
     constexpr double select_tolerance = 3.0; // Line shape selection check tollerance
-    constexpr qreal hit_padding = 4.0;       // hook test extra tollerance
-    constexpr qreal text_padding = 4.0;      // text extra padding
-    constexpr qreal min_radius = 4.0;        // Circle shape min radious
+    constexpr unsigned grid_width = 16;
+    constexpr qreal text_padding = 4.0;      // text shape extra padding
+    constexpr qreal min_radius = 4.0;        // Circle shape min radius
     constexpr qreal handle_size = 8.0;       // resize handle size
     constexpr qreal tolerance = 5;           // tollerance on hooking test
     constexpr qreal hookRadius    = 5.0;     // circle radius (matches draw)
@@ -25,7 +25,12 @@ namespace Parameters {
     constexpr qreal rotation_handle = 15;    // extra pixels to make clicking easier
     constexpr qreal m_min_zoom = 0.1;  // 10% minimum
     constexpr qreal m_max_zoom = 10.0; // 2000% maximum
-    constexpr qreal default_width = 2.0; 
+    constexpr qreal default_width = 2.0;
+    constexpr qreal clone_x_offset = 10.0;
+    constexpr qreal clone_y_offset = 10.0;
+    constexpr qreal text_width = 100.0;
+    constexpr qreal text_height = 30.0;
+    const std::vector<unsigned> preset_widths = {1, 2, 3, 4, 5, 7, 9, 12, 16, 21, 27};
 };
 
 enum class ToolMode {
@@ -200,8 +205,8 @@ private:
     bool m_draw_circle;
     QPointF hookCenter(HandlePosition hp) const;
     QPointF rotationHandlerPoint() const;
-    void drawArrowWidhEndPoint(QPainter &painter) const;
-    void drawBaseEndpoints(QPainter &painter) const;
+    void drawLineWidhEndPoint(QPainter &painter) const;
+    void drawBaseEndPoint(QPainter &painter) const;
     void drawRotationHandler(QPainter &painter) const;
 };
 

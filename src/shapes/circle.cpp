@@ -186,7 +186,7 @@ HandlePosition CircleShape::hookTest(const QPointF& pt) const {
     const QPointF bottomCenter(m_center.x(), m_center.y() + m_radius_y);
     const QPointF leftCenter(m_center.x() - m_radius_x, m_center.y());
 
-    const qreal total_size = Parameters::handle_size + Parameters::hit_padding;
+    const qreal total_size = Parameters::handle_size + Parameters::tolerance;
     auto makeHitRect = [total_size](const QPointF& center) {
         return QRectF(
             center.x() - total_size / 2.0,

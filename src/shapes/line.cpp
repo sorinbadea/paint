@@ -12,13 +12,14 @@ LineShape::LineShape(const QPointF &startPoint, const QPointF& endPoint, const Q
 void LineShape::draw(QPainter &painter) const {
     painter.save();
     painter.setPen(m_pen);
-    if (m_endpoint.endPoint.has_value()) {
-        drawArrowWidhEndPoint(painter);
-    }
-    painter.drawLine(m_line);
-    if (m_endpoint.basePoint.has_value()) {
-        drawBaseEndpoints(painter);
-    }
+    if (m_endpoint.endPoint.has_value())
+        // line with an arrow tip
+        drawLineWidhEndPoint(painter);
+    else
+        // simple line, no tip
+        painter.drawLine(m_line);
+    if (m_endpoint.basePoint.has_value())
+        drawBaseEndPoint(painter);
     painter.restore();
 }
 
@@ -36,15 +37,14 @@ void LineShape::draw(QPainter &painter, const ShapeData_t& shape_data) {
 void LineShape::drawSelect(QPainter &painter, const ShapeCtx sc) const {
     painter.save();
     painter.setPen(m_shape_select_pencil);
-    painter.drawLine(m_line);
     // draw base point and line tip
-    if (m_endpoint.endPoint.has_value()) {
-        drawArrowWidhEndPoint(painter);
-    }
+    if (m_endpoint.endPoint.has_value())
+        drawLineWidhEndPoint(painter);
+    else
+        painter.drawLine(m_line);
     if (m_endpoint.basePoint.has_value()) {
-        drawBaseEndpoints(painter);
+        drawBaseEndPoint(painter);
     }
-
     if (m_draw_circle) {
         const QPointF pivot = m_line.center();   // midpoint of the line
         // --- Rotation circle --- //
@@ -57,7 +57,8 @@ void LineShape::drawSelect(QPainter &painter, const ShapeCtx sc) const {
         drawCircleHandle(painter, hookCenter(HandlePosition::StartPoint), Qt::red, "Start");
         drawCircleHandle(painter, hookCenter(HandlePosition::EndPoint), Qt::red, "Start");
         // rotation hook
-        drawRectHandle(painter, rotationHandlerPoint(), Qt::blue);
+        const qreal half = Parameters::rotation_handle / 2.0;
+        drawRectHandle(painter, rotationHandlerPoint() - QPointF(half, half), Qt::blue);
     }
     painter.restore();
 }
@@ -66,11 +67,12 @@ QPointF LineShape::rotationHandlerPoint() const {
     if (m_line.length() == 0.0)
         return m_line.p2();                       // degenerate line: no direction
     QLineF ext(m_line.p1(), m_line.p2());         // direction p1 -> p2
+    ext.setLength(ext.length() + Parameters::hookGap);
     ext.setLength(ext.length() + 22.0);           // 22 px past p2
     return ext.p2();
 }
 
-void LineShape::drawArrowWidhEndPoint(QPainter &painter) const {
+void LineShape::drawLineWidhEndPoint(QPainter &painter) const {
     painter.save();
     // Define arrow properties
     qreal penWidth = m_pen.widthF();
@@ -113,7 +115,7 @@ void LineShape::drawArrowWidhEndPoint(QPainter &painter) const {
     painter.restore();
 }
 
-void LineShape::drawBaseEndpoints(QPainter &painter) const {
+void LineShape::drawBaseEndPoint(QPainter &painter) const {
     // Save the current painter state
     painter.save();
     // Move origin to p2 and rotate to match the line angle
@@ -188,7 +190,7 @@ bool LineShape::contains(const QPointF &point) const {
     if (len2 > 0.0)
         t = qBound(qreal(0.0), QPointF::dotProduct(point - a, ab) / len2, qreal(1.0));
     const QPointF d = point - (a + t * ab);   // vector to the closest point on the segment
-    const qreal tol = Parameters::select_tolerance;
+    const qreal tol = Parameters::select_tolerance + m_pen.widthF();
     // Compare squared distances to avoid a sqrt
     return QPointF::dotProduct(d, d) <= tol * tol;
 }
@@ -222,8 +224,10 @@ void LineShape::setDrawingProperties(const drawing_properties_t& data) {
     else if (data.endpoint.has_value() && data.endpoint->basePoint.has_value())
         m_endpoint.basePoint = data.endpoint->basePoint.value();
     // None
-    else if (data.endpoint == std::nullopt)
+    else if (data.endpoint->endPoint == std::nullopt)
         m_endpoint.endPoint = std::nullopt;
+    else if (data.endpoint->basePoint == std::nullopt)
+        m_endpoint.basePoint = std::nullopt;
     else
         qDebug() << "line shape, unknown parameter";
 }

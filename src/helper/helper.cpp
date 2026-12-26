@@ -161,7 +161,7 @@ HandlePosition rectHookTest(const QPointF& pt, const QRectF rectangle, const qre
         t.translate(-c.x(), -c.y());
         return t;
     };
-    const qreal tolerance = Parameters::handle_size / 2.0 + Parameters::hit_padding;
+    const qreal tolerance = Parameters::handle_size / 2.0 + Parameters::select_tolerance;
     // bring the click into the unrotated rectangle space
     bool ok = false;
     const QTransform inv = rotationTransform(rectangle, rotation_angle).inverted(&ok);

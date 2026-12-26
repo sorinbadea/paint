@@ -41,7 +41,8 @@ void ArcShape::drawArc(QPainter &painter, const QPen& pencil, ShapeCtx sc) const
         drawCircleHandle(painter, m_startPoint, Qt::red, "Start");
         drawCircleHandle(painter, m_endPoint, Qt::red, "End");
         // include the rotation hook
-        drawRectHandle(painter, hookPosition(), Qt::blue);
+        const qreal half = Parameters::rotation_handle / 2.0;
+        drawRectHandle(painter, hookPosition() - QPointF(half, half) , Qt::blue);
     }
 }
 
@@ -224,7 +225,7 @@ HandlePosition ArcShape::hookTest(const QPointF& clickPos) const {
 QPointF ArcShape::hookPosition() const
 {
     const QLineF chord(m_startPoint, m_endPoint);
-    const qreal radius = chord.length() / 2.0 + 22.0;   // 22 px outside the arc
+    const qreal radius = chord.length() / 2.0 + Parameters::rotation_handle;  // px outside the arc
     return chord.center() + QLineF::fromPolar(radius, startAngle() + m_sweep).p2();
 }
 

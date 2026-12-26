@@ -1,10 +1,12 @@
 #include "main.h"
+#include "shapes.h"
 
 MainWindow::MainWindow(QWidget *parent) :
     QMainWindow(parent),
     m_file_path(""),
     m_canvas(std::make_unique<DrawingCanvas>(this)),
     m_pen_width_action(nullptr) {
+        menuBar()->setNativeMenuBar(true); 
         setCentralWidget(m_canvas.get());
         setWindowTitle("Paint-brush (Qt6)");
         resize(1000, 600);
@@ -45,9 +47,10 @@ QAction* MainWindow::penWidthPickMenu(QToolBar* toolbar, const char* text, const
             onWidthChanged(newWidth);
         }
     };
-    auto current_pen_width = m_canvas->getPenWidth();
+    const context_t context = m_canvas->getContext();
+    auto current_pen_width = context.pen_width;
     // Populate preset menu actions with icons
-    for (auto w : preset_widths) {
+    for (auto w : Parameters::preset_widths) {
         QString itemText = QString("%1 px").arg(w);
         QIcon widthIcon = createLinePreviewIcon(Qt::SolidLine, w, QSize(48, 20), Qt::black);
         QAction* itemAction = menu->addAction(widthIcon, itemText);
@@ -87,9 +90,8 @@ void MainWindow::penWidthPickMenu(QMenu *editMenu) {
     );
     auto *actionGroup = new QActionGroup(penSubMenu);
     actionGroup->setExclusive(true);
-
-    auto current_pen_width = m_canvas->getPenWidth();
-    for (const auto& w : preset_widths) {
+    const context_t context = m_canvas->getContext();
+    for (const auto& w : Parameters::preset_widths) {
         QString text = QString("%1 px").arg(w);
         // Generate line width preview icon
         QIcon widthIcon = createLinePreviewIcon(Qt::SolidLine, w, QSize(48, 20), Qt::black);
@@ -100,7 +102,7 @@ void MainWindow::penWidthPickMenu(QMenu *editMenu) {
         penWidthAction->setCheckable(true);
         penWidthAction->setData(w); // Store numeric pixel width in action data
         actionGroup->addAction(penWidthAction);
-        if (w == current_pen_width) {
+        if (w == context.pen_width) {
             penWidthAction->setChecked(true);
         }
         // Trigger width change on click
@@ -180,7 +182,7 @@ void MainWindow::connectPenWidthSubmenu(QMenu& contextMenu, const QFont& font) {
     assert(subMenu);
     subMenu->setStyleSheet("QMenu::icon { width: 48px; height: 20px; }");
     subMenu->setFont(font);
-    for (int width : preset_widths) {
+    for (int width : Parameters::preset_widths) {
         // Attach the QLineF preview icon for this pen style
         QAction* act = subMenu->addAction(QString::number(width) + "px");
         assert(act);
@@ -214,7 +216,7 @@ void MainWindow::connectLineEndPointSubmenu(QMenu& contextMenu, const QFont& fon
     // Handle selection
     connect(actNone, &QAction::triggered, this, [this]() {
         drawing_properties_t data;
-        data.endpoint = std::nullopt;
+        data.endpoint->endPoint = std::nullopt;
         m_canvas->setDrawingProperties(data);
         update(); // Repaint canvas with updated style
     });
@@ -263,7 +265,7 @@ void MainWindow::connectLineBasePointSubmenu(QMenu& contextMenu, const QFont& fo
     // Handle selection
     connect(actNone, &QAction::triggered, this, [this]() {
         drawing_properties_t data;
-        data.endpoint = std::nullopt;
+        data.endpoint->basePoint = std::nullopt;
         m_canvas->setDrawingProperties(data);
         update(); // Repaint canvas with updated style
     });
@@ -283,22 +285,20 @@ void MainWindow::connectLineBasePointSubmenu(QMenu& contextMenu, const QFont& fo
     });
 }
 
-void MainWindow::triggerSaveAsOption(const QAction* qAction) {
-    connect(qAction, &QAction::triggered, this, [this]() {
-        QString filter = "Vector Graphic Files (*.vec);;All Files (*)";
-        m_file_path = QFileDialog::getSaveFileName(
-            this,
-            tr("Draw saving.."),
-            QString(),
-            filter
-        );
-        if (m_file_path.isEmpty()) {
-            return;
-        }
-        if (!m_canvas->saveToFile(m_file_path)) {
-            QMessageBox::warning(this, tr("Save Error"), tr("Failed to save the file."));
-        }
-    });
+void MainWindow::saveAs() {
+    QString filter = "Vector Graphic Files (*.vec);;All Files (*)";
+    m_file_path = QFileDialog::getSaveFileName(
+        this,
+        tr("Draw saving.."),
+        QString(),
+        filter
+    );
+    if (m_file_path.isEmpty()) {
+        return;
+    }
+    if (!m_canvas->saveToFile(m_file_path)) {
+        QMessageBox::warning(this, tr("Save Error"), tr("Failed to save the file."));
+    }
 }
 
 int main(int argc, char *argv[]) {

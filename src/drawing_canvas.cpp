@@ -11,7 +11,7 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
     m_shapes{},
     m_shape(nullptr),
     m_selected_shape(nullptr),
-    m_pen_width(default_pen_width),
+    m_pen_width(Parameters::default_width),
     m_drawing_color(Qt::blue),
     m_selected_color(Qt::darkMagenta),
     m_brush_color(Qt::cyan),
@@ -33,6 +33,7 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
 void DrawingCanvas::setMode(const ToolMode& mode) {
     m_mode = mode;
     m_isDrawing = false;
+    m_shape.reset();
     if (m_selected_shape != nullptr) {
         m_selected_shape = nullptr;
         /*
@@ -40,15 +41,12 @@ void DrawingCanvas::setMode(const ToolMode& mode) {
             reset the close hand cursor;
         */
         m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
-        if (m_shape)
-            m_shape.reset();
         update();
     }
-    else if (m_shape && !m_group_shapes.empty()) {
+    else if (!m_group_shapes.empty()) {
         /*
             a group is selected but the user wants to draw something
         */
-        m_shape.reset();
         m_grouping = false;
         m_group_shapes.clear();
         m_cursor_mgr.restoreCursor(Qt::ClosedHandCursor);
@@ -110,6 +108,30 @@ void DrawingCanvas::clearAll() {
     update();
 }
 
+void DrawingCanvas::copy() {
+    qDebug() << "copy";
+    m_cp_shapes.clear();
+    if(m_selected_shape) {
+        m_cp_shapes.push_back(m_selected_shape->clone());
+    }
+    else if (!m_group_shapes.empty()) {
+        for (const Shape* shape : m_group_shapes) {
+            m_cp_shapes.push_back(shape->clone());
+        }
+    }
+}
+
+void DrawingCanvas::paste() {
+    qDebug() << "paste";
+    if (!m_cp_shapes.empty()) {
+        //copy from pasted shapes into m_shapes
+        for (const auto& shape : m_cp_shapes) {
+            m_shapes.push_back(shape->clone());
+        }
+        update();
+    }
+}
+
 void DrawingCanvas::setShapeZoomFactor(const qreal& zoom_factor) {
     assert(m_selected_shape);
     m_selected_shape->zoomInOut(zoom_factor);
@@ -140,7 +162,7 @@ void DrawingCanvas::rebuildGridCache()
     QPainter p(&pm);
     const int w = width();
     const int h = height();
-    const int step = static_cast<int>(grid_width);
+    const int step = static_cast<int>(Parameters::grid_width);
     const QPen minorPen(Qt::lightGray, 1);
     const QPen majorPen(Qt::gray, 2);
 
@@ -244,7 +266,7 @@ void DrawingCanvas::removeShape() {
 void DrawingCanvas::cloneShape() {
     assert(m_selected_shape != nullptr);
     m_shape = m_selected_shape->clone();
-    QPointF delta = QPointF(clone_x_offset, clone_y_offset);
+    QPointF delta = QPointF(Parameters::clone_x_offset, Parameters::clone_y_offset);
     m_shape->moveRelative(delta);
     m_shapes.push_front(std::move(m_shape));
     update();
@@ -255,27 +277,21 @@ void DrawingCanvas::cloneGroup() {
     for(const auto& shape : m_group_shapes) {
         auto cloned_shape = shape->clone();
         // move a bit on the right the cloned shapes
-        QPointF delta = QPointF(clone_x_offset, clone_y_offset);
+        QPointF delta = QPointF(Parameters::clone_x_offset, Parameters::clone_y_offset);
         cloned_shape->moveRelative(delta);
         m_shapes.push_front(std::move(cloned_shape));
     }
     update();
 }
 
-Shape* DrawingCanvas::isShapeSelected() const {
-    return m_selected_shape;
-}
-
-bool DrawingCanvas::isGrouping() const {
-    return m_group_shapes.size() > 0;
-}
-
-ToolMode DrawingCanvas::getToolMode() const {
-    return m_mode;
-}
-
-const unsigned& DrawingCanvas::getPenWidth() const {
-    return m_pen_width;
+const context_t& DrawingCanvas::getContext() {
+    m_context.shape_selected = m_selected_shape;
+    m_context.nb_of_grouped_shapes = m_group_shapes.size();
+    m_context.nb_of_shapes = m_shapes.size();
+    m_context.pen_width = m_pen_width;
+    m_context.tool_mode = m_mode;
+    m_context.nb_of_copied_shapes = m_cp_shapes.size();
+    return m_context;
 }
 
 void DrawingCanvas::resizeEvent(QResizeEvent *event) {
@@ -490,6 +506,8 @@ bool DrawingCanvas::saveToFile(const QString &filePath) const {
 
 bool DrawingCanvas::loadFromFile(const QString &filePath) {
     bool result = true;
+    std::list<std::unique_ptr<Shape>> tmp_shapes;
+
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         return false;
@@ -504,11 +522,11 @@ bool DrawingCanvas::loadFromFile(const QString &filePath) {
     }
     // clear all
     resetInternalData(false);
-    m_tmp_shapes.clear();
     for (quint32 i = 0; i < count; ++i) {
         quint32 rawType = 0;
         in >> rawType;
         if (in.status() != QDataStream::Ok) {
+            result = false;
             break; // Stop if stream is truncated or corrupted
         }
         std::unique_ptr<Shape> shape;
@@ -541,15 +559,13 @@ bool DrawingCanvas::loadFromFile(const QString &filePath) {
             if (in.status() != QDataStream::Ok)
                 result = false;
             else
-                m_tmp_shapes.push_back(std::move(shape));
+                tmp_shapes.push_back(std::move(shape));
         }
     }
     if (result) {
         // now safely clear all existing shapes
         m_shapes.clear();
-        for (const auto& s : m_tmp_shapes) {
-            m_shapes.push_back(s->clone());
-        }
+        m_shapes = std::move(tmp_shapes);
     }
     update(); // Refresh widget canvas
     return result;
@@ -579,7 +595,8 @@ void DrawingCanvas::openTextLineEditor(TextShape* shape, const QPointF& position
     editFont.setPointSize(17);
     m_active_text->setFont(editFont);
     const qreal pad = Parameters::text_padding;
-    const QRectF text_frame = QRectF(position, QSizeF(text_width, text_height)).adjusted(-pad, -pad, pad, pad);
+    const QRectF text_frame =
+        QRectF(position, QSizeF(Parameters::text_width, Parameters::text_height)).adjusted(-pad, -pad, pad, pad);
     shape->m_rect = text_frame;
     m_active_text->setGeometry(text_frame.toRect());
     m_active_text->setStyleSheet(

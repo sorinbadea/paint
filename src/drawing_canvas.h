@@ -15,34 +15,43 @@
 #include "shapes.h"
 #include "managers.h"
 
-constexpr int default_pen_width = 2;
-constexpr unsigned grid_width = 16;
-constexpr qreal clone_x_offset = 10.0;
-constexpr qreal clone_y_offset = 10.0;
-const std::vector<unsigned> preset_widths = {1, 2, 3, 4, 5, 7, 9, 12, 16, 21, 27};
-constexpr qreal text_width = 100.0;
-constexpr qreal text_height = 30.0;
+typedef struct {
+    Shape* shape_selected;
+    bool nb_of_grouped_shapes;
+    bool nb_of_shapes;
+    unsigned pen_width;
+    ToolMode tool_mode;
+    unsigned nb_of_copied_shapes;
+} context_t;
 
 class DrawingCanvas : public QWidget {
     Q_OBJECT
 
 public:
     explicit DrawingCanvas(QWidget *parent);
+
     void undoLast();
     void clearAll();
+    void copy();
+    void paste();
+
     // serialize deserialize from/to file
     bool saveToFile(const QString &filePath) const;
     bool loadFromFile(const QString &filePath);
+
     //setters
     void setMode(const ToolMode& mode);
     void setDrawingProperties(const drawing_properties_t& data);
     void setShapeZoomFactor(const qreal& zoom_factor);
     void setGroupZoomFactor(const qreal& zoom_factor);
-    // getters
-    Shape* isShapeSelected() const;
-    bool isGrouping() const;
-    ToolMode getToolMode() const;
-    const unsigned& getPenWidth() const;
+
+    /*
+        return informations about drawing context
+        nb of existing shapes, nb of grouped shapes, etc...;
+        could be useful for unit testing..
+    */
+    const context_t& getContext();
+
     // context menu actions
     void cloneShape();   // Copy/Paste
     void cloneGroup();   // Clone all grouped shapes
@@ -50,7 +59,7 @@ public:
     void removeShape();  // Remove selected shape
     void removeGroup();  // Remove grouped shapes
     void zommInOut(const qreal& factor);
-    
+
 protected:
     // methods called by QT
     void keyPressEvent(QKeyEvent *event) override;
@@ -116,8 +125,8 @@ private:
     // list of existing shapes
     std::list<std::unique_ptr<Shape>> m_shapes;
 
-    // temporary list of existing shapes
-    std::list<std::unique_ptr<Shape>> m_tmp_shapes;
+    // list of copy/paste shapes
+    std::list<std::unique_ptr<Shape>> m_cp_shapes;
 
     /*
         new shape beeing drawn, including grouping rectangle
@@ -155,6 +164,8 @@ private:
 
     // grid pixmap cache
     QPixmap m_grid_cache;
+
+    context_t m_context;
 };
 
 #endif // DRAWINGCANVAS_H

@@ -18,7 +18,7 @@ private:
     int m_pen_width;
     QMenu* m_file_menu;
     QMenu* m_edit_menu;
-    QMenu* m_tools_menu;
+    QMenu* m_view_menu;
     QMenu* m_help_menu;
     std::unique_ptr<DrawingCanvas> m_canvas;
     std::unique_ptr<QToolBar> top_toolbar;
@@ -83,7 +83,7 @@ private:
     /*
        serialize existing shapes into a .vec file
     */
-    void triggerSaveAsOption(const QAction*);
+    void saveAs();
 };
 
 #endif

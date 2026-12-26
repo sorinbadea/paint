@@ -37,26 +37,30 @@ void MainWindow::createMenus() {
     // Save option
     //------------
     QAction *saveAction = new QAction("&Save", this);
-    saveAction->setShortcut(QKeySequence::Save); // Ctrl S
-    connect(saveAction, &QAction::triggered, this, [this, saveAction]() {
-        if (m_file_path.isEmpty()) {
-            // file does not exists
-            triggerSaveAsOption(saveAction);
-        }
-        else {
-            // file exists
-            if (!m_canvas->saveToFile(m_file_path))
-                QMessageBox::warning(this, tr("Save Error"), tr("Failed to save the file."));
-        }
-    });
+    saveAction->setShortcut(QKeySequence::Save);
     m_file_menu->addAction(saveAction);
+    connect(saveAction, &QAction::triggered, this, [this]() {
+        if (m_file_path.isEmpty())
+            saveAs();
+        else if (!m_canvas->saveToFile(m_file_path))
+            QMessageBox::warning(this, tr("Save Error"), tr("Failed to save the file."));
+    });
 
-    // Save as option
-    //---------------
     QAction *saveAsAction = new QAction("Save as", this);
     saveAsAction->setShortcut(QKeySequence::SaveAs);
-    triggerSaveAsOption(saveAsAction);
     m_file_menu->addAction(saveAsAction);
+    connect(saveAsAction, &QAction::triggered, this, &MainWindow::saveAs);
+
+    connect(m_file_menu, &QMenu::aboutToShow, this, [this, saveAction, saveAsAction]() {
+        const context_t context = m_canvas->getContext();
+        const bool hasShapes = (context.nb_of_shapes > 0);
+        saveAction->setEnabled(hasShapes);
+        saveAsAction->setEnabled(hasShapes);
+    });
+    connect(m_file_menu, &QMenu::aboutToHide, this, [saveAction, saveAsAction]() {
+        saveAction->setEnabled(true);
+        saveAsAction->setEnabled(true);
+    });
 
     m_file_menu->addSeparator();
 
@@ -79,14 +83,40 @@ void MainWindow::createMenus() {
     connect(undoAction, &QAction::triggered, m_canvas.get(), &DrawingCanvas::undoLast);
     m_edit_menu->addAction(undoAction);
 
-    // Add the pen width menu
-    penWidthPickMenu(m_edit_menu);
-
     // Clear all option
     //-----------------
     QAction *clearAction = new QAction("&Clear All", this);
     connect(clearAction, &QAction::triggered, m_canvas.get(), &DrawingCanvas::clearAll);
     m_edit_menu->addAction(clearAction);
+
+    // copy option
+    QAction *copyAction = new QAction("Copy", this);
+    copyAction->setShortcut(QKeySequence::Copy);
+    connect(copyAction, &QAction::triggered, m_canvas.get(), &DrawingCanvas::copy);
+    m_edit_menu->addAction(copyAction);
+
+    // paste option
+    QAction *pasteAction = new QAction("Paste", this);
+    pasteAction->setShortcut(QKeySequence::Paste);
+    connect(pasteAction, &QAction::triggered, m_canvas.get(), &DrawingCanvas::paste);
+    m_edit_menu->addAction(pasteAction);
+
+    // only enable/disable here
+    connect(m_edit_menu, &QMenu::aboutToShow, this, [this, copyAction]() {
+        const context_t context = m_canvas->getContext();
+        bool shapes_are_grouped = (context.nb_of_grouped_shapes > 0);
+        copyAction->setEnabled(context.shape_selected != nullptr || shapes_are_grouped);
+        
+    });
+    connect(m_edit_menu, &QMenu::aboutToHide, this, [copyAction]() {
+        copyAction->setEnabled(true);     // keep Ctrl+C working
+    });
+
+    // Add the pen width menu
+    penWidthPickMenu(m_edit_menu);
+
+    //------------------- View Menu --------------------
+    m_view_menu = menuBar()->addMenu("&View");
 
     // Zoom In option
     //----------------
@@ -94,7 +124,7 @@ void MainWindow::createMenus() {
     connect(zoomInAction, &QAction::triggered, this, [this]() {
         m_canvas->zommInOut(1.2);
     });
-    m_edit_menu->addAction(zoomInAction);
+    m_view_menu->addAction(zoomInAction);
 
     // Zoom Out option
     //----------------
@@ -102,57 +132,8 @@ void MainWindow::createMenus() {
     connect(zoomOutAction, &QAction::triggered, this, [this]() {
         m_canvas->zommInOut(0.8);
     });
-    m_edit_menu->addAction(zoomOutAction);
+    m_view_menu->addAction(zoomOutAction);
 
-    //------------------- Tools Menu --------------------
-    // Line option
-    //-------------
-    m_tools_menu = menuBar()->addMenu("&Tools");
-    QAction *lineAction = new QAction("&Line Mode", this);
-    connect(lineAction, &QAction::triggered, this, [this]() {
-        m_canvas->setMode(ToolMode::Line);
-    });
-    m_tools_menu->addAction(lineAction);
-
-    // Circle option
-    //--------------
-    QAction *circleAction = new QAction("&Circle Mode", this);
-    connect(circleAction, &QAction::triggered, this, [this]() {
-        m_canvas->setMode(ToolMode::Circle);
-    });
-    m_tools_menu->addAction(circleAction);
-
-    // Rectangle option
-    //-----------------
-    QAction *rectangleAction = new QAction("&Rectangle Mode", this);
-    connect(rectangleAction, &QAction::triggered, this, [this]() {
-        m_canvas->setMode(ToolMode::Rectangle);
-    });
-    m_tools_menu->addAction(rectangleAction);
-
-    // Polygon option
-    //---------------
-    QAction *polygonAction = new QAction("&Polygon Mode", this);
-    connect(polygonAction, &QAction::triggered, this, [this]() {
-        m_canvas->setMode(ToolMode::Polygon);
-    });
-    m_tools_menu->addAction(polygonAction);
-
-    // Arc option
-    //------------
-    QAction *arcAction = new QAction("&Arc Mode", this);
-    connect(arcAction, &QAction::triggered, this, [this]() {
-        m_canvas->setMode(ToolMode::Arc);
-    });
-    m_tools_menu->addAction(arcAction);
-
-    // Arc option
-    //------------
-    QAction *textAction = new QAction("&Text mode", this);
-    connect(textAction, &QAction::triggered, this, [this]() {
-        m_canvas->setMode(ToolMode::Text);
-    });
-    m_tools_menu->addAction(textAction);
 
     // Help Menu
     m_help_menu = menuBar()->addMenu("&Help");
@@ -225,8 +206,8 @@ void MainWindow::createToolbars() {
         [](int w) { 
             return createLinePreviewIcon(Qt::SolidLine, w,  QSize(48, 20), Qt::black); 
         }, 
-        2,  // initialWidth
-            // Callback signature only receives (int width)
+        Parameters::default_width,  // initialWidth
+        // Callback signature only receives (int width)
         [this](int width) {
             drawing_properties_t data;
             data.pen_width = width;
@@ -354,9 +335,11 @@ void MainWindow::showContextMenu(const QPoint &pos) {
     QFont font = contextMenu.font();
     font.setPointSize(13);
     contextMenu.setFont(font);
-
-    Shape* shape = m_canvas->isShapeSelected();
-
+    /*
+        Recover DrawingCanvas context
+    */
+    const context_t context = m_canvas->getContext();
+    const Shape* shape = context.shape_selected;
     if (shape != nullptr) {
 
         // the sape is selected
@@ -435,7 +418,7 @@ void MainWindow::showContextMenu(const QPoint &pos) {
             }
         }
     }
-    else if (m_canvas->isGrouping()) {
+    else if (context.nb_of_grouped_shapes >0) {
 
         QAction *action_clone = contextMenu.addAction("Clone");
         connect(action_clone, &QAction::triggered, this, [this]() {m_canvas->cloneGroup();});
@@ -450,7 +433,7 @@ void MainWindow::showContextMenu(const QPoint &pos) {
         connect(action_remove, &QAction::triggered, this, [this]() {m_canvas->removeGroup();});
     }
     // last step of Polygon drawing
-    else if (m_canvas->getToolMode() == ToolMode::Polygon){
+    else if (context.tool_mode == ToolMode::Polygon) {
         QAction *action_keep = contextMenu.addAction("Done");
         connect(action_keep, &QAction::triggered, this, [this]() {m_canvas->restoreShape();});
     }
