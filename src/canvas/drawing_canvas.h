@@ -6,7 +6,6 @@
 #include <QWidget>
 #include <QKeyEvent>
 #include <QMouseEvent>
-#include <QFile>
 #include <vector>
 #include <memory>
 #include <cmath>
@@ -33,9 +32,9 @@ public:
     void undoLast();
     void clearAll();
     void copy();
-    void paste();
+    void paste(const QPointF& point);
 
-    // serialize deserialize from/to file
+    // persistency manager access
     bool saveToFile(const QString &filePath) const;
     bool loadFromFile(const QString &filePath);
 
@@ -165,7 +164,12 @@ private:
     // grid pixmap cache
     QPixmap m_grid_cache;
 
+    // canvas context, nb of existing shapes, nb of grouped shapes
+    // is shape selected, etc..
     context_t m_context;
+
+    // persistency manager
+    Persistency_Manager m_persistency_mgr;
 };
 
 #endif // DRAWINGCANVAS_H

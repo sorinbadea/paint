@@ -15,15 +15,10 @@ private:
     // attributes
     QString m_file_path;
     Qt::PenStyle m_pen_style;
-    int m_pen_width;
-    QMenu* m_file_menu;
-    QMenu* m_edit_menu;
-    QMenu* m_view_menu;
-    QMenu* m_help_menu;
-    std::unique_ptr<DrawingCanvas> m_canvas;
-    std::unique_ptr<QToolBar> top_toolbar;
-    std::unique_ptr<QToolBar> left_toolbar;
+    unsigned m_pen_width;
+    DrawingCanvas* m_canvas;
     QAction* m_pen_width_action;
+    QPoint m_point;
 
     // methods
     /* 

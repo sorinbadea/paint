@@ -4,17 +4,21 @@
 MainWindow::MainWindow(QWidget *parent) :
     QMainWindow(parent),
     m_file_path(""),
-    m_canvas(std::make_unique<DrawingCanvas>(this)),
-    m_pen_width_action(nullptr) {
+    m_canvas(new DrawingCanvas(this)),
+    m_pen_width_action(nullptr),
+    m_point(0,0) {
         menuBar()->setNativeMenuBar(true); 
-        setCentralWidget(m_canvas.get());
+        setCentralWidget(m_canvas);
         setWindowTitle("Paint-brush (Qt6)");
         resize(1000, 600);
         createMenus();
         createToolbars();
         // enable right click menu
         this->setContextMenuPolicy(Qt::CustomContextMenu);
-        connect(this, &QWidget::customContextMenuRequested, this, &MainWindow::showContextMenu);
+        connect(
+            this, &QWidget::customContextMenuRequested, this,
+            &MainWindow::showContextMenu
+        );
 }
 
 MainWindow::~MainWindow() {

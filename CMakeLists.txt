@@ -20,8 +20,9 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
 # ----------------------------------------------------
 add_executable(QtPaint
     src/main.cpp
-    src/drawing_canvas.cpp
+    src/canvas/drawing_canvas.cpp
     src/menu.cpp
+    src/toolbar.cpp
     src/handlers.cpp
     src/shapes/shape.cpp
     src/shapes/line.cpp
@@ -33,14 +34,16 @@ add_executable(QtPaint
     src/icons/icons.cpp
     src/icons/icons.h
     src/helper/helper.cpp
-    src/helper/helper.h
+    src/managers/managers.cpp
 )
 
 target_include_directories(QtPaint PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/canvas
     ${CMAKE_CURRENT_SOURCE_DIR}/src/icons
     ${CMAKE_CURRENT_SOURCE_DIR}/src/helper
     ${CMAKE_CURRENT_SOURCE_DIR}/src/shapes
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/managers
 )
 
 target_link_libraries(QtPaint PRIVATE

@@ -22,7 +22,8 @@ DrawingCanvas::DrawingCanvas(QWidget *parent)
     m_zoom_factor(1.0),
     m_active_text(nullptr),
     m_position_mgr(PositionManager()),
-    m_cursor_mgr(CursorManager(true))
+    m_cursor_mgr(CursorManager(true)),
+    m_persistency_mgr(m_shapes)
     {
         setBackgroundRole(QPalette::Base); 
         setAutoFillBackground(true);
@@ -109,7 +110,7 @@ void DrawingCanvas::clearAll() {
 }
 
 void DrawingCanvas::copy() {
-    qDebug() << "copy";
+    // test qDebug() << "copy";
     m_cp_shapes.clear();
     if(m_selected_shape) {
         m_cp_shapes.push_back(m_selected_shape->clone());
@@ -121,13 +122,16 @@ void DrawingCanvas::copy() {
     }
 }
 
-void DrawingCanvas::paste() {
-    qDebug() << "paste";
+void DrawingCanvas::paste(const QPointF& point) {
+    // test qDebug() << "paste";
     if (!m_cp_shapes.empty()) {
         //copy from pasted shapes into m_shapes
         for (const auto& shape : m_cp_shapes) {
+            QPointF delta = point - m_position_mgr.getCurrentPos();
+            shape->moveRelative(delta);
             m_shapes.push_back(shape->clone());
         }
+        m_cp_shapes.clear();
         update();
     }
 }
@@ -151,6 +155,18 @@ void DrawingCanvas::zommInOut(const qreal& zoom_factor) {
     }
     update();
 }
+
+bool DrawingCanvas::saveToFile(const QString &filePath) const {
+    return m_persistency_mgr.saveToFile(filePath);
+}
+
+bool DrawingCanvas::loadFromFile(const QString &filePath) {
+    // clear all
+    this->resetInternalData(false);
+    return m_persistency_mgr.loadFromFile(filePath);
+    update(); // Refresh widget canvas
+}
+
 // ---- end of user requested actions -----
 
 void DrawingCanvas::rebuildGridCache()
@@ -485,90 +501,6 @@ Shape* DrawingCanvas::getSelectedShape(const QPointF& point) {
         }
     }
     return nullptr;
-}
-
-bool DrawingCanvas::saveToFile(const QString &filePath) const {
-    QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly)) {
-        return false;
-    }
-    QDataStream out(&file);
-    out.setVersion(QDataStream::Qt_6_0);
-    // Write total count of shapes
-    out << static_cast<quint32>(m_shapes.size());
-    // Write each shape's Type ID followed by its serialized data
-    for (const auto &shape : m_shapes) {
-        out << static_cast<quint32>(shape->type());
-        shape->serialize(out);
-    }
-    return true;
-}
-
-bool DrawingCanvas::loadFromFile(const QString &filePath) {
-    bool result = true;
-    std::list<std::unique_ptr<Shape>> tmp_shapes;
-
-    QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        return false;
-    }
-    QDataStream in(&file);
-    in.setVersion(QDataStream::Qt_6_0);
-    quint32 count = 0;
-    in >> count;
-    // Check if reading the header count failed
-    if (in.status() != QDataStream::Ok) {
-        return false;
-    }
-    // clear all
-    resetInternalData(false);
-    for (quint32 i = 0; i < count; ++i) {
-        quint32 rawType = 0;
-        in >> rawType;
-        if (in.status() != QDataStream::Ok) {
-            result = false;
-            break; // Stop if stream is truncated or corrupted
-        }
-        std::unique_ptr<Shape> shape;
-        switch (static_cast<ShapeType>(rawType)) {
-            case ShapeType::Line:
-                shape = std::make_unique<LineShape>();
-                break;
-            case ShapeType::Circle:
-                shape = std::make_unique<CircleShape>();
-                break;
-            case ShapeType::Rectangle:
-                shape = std::make_unique<RectangleShape>();
-                break;
-            case ShapeType::Polygon:
-                shape = std::make_unique<PolygonShape>();
-                break;
-            case ShapeType::Arc:
-                shape = std::make_unique<ArcShape>();
-                break;
-            case ShapeType::Text:
-                shape = std::make_unique<TextShape>();
-                break;
-            default:
-                // Unknown shape type encountered in file
-                return false;
-        }
-        if (shape) {
-            shape->deserialize(in);
-            // Verify if serialization of individual shape succeeded
-            if (in.status() != QDataStream::Ok)
-                result = false;
-            else
-                tmp_shapes.push_back(std::move(shape));
-        }
-    }
-    if (result) {
-        // now safely clear all existing shapes
-        m_shapes.clear();
-        m_shapes = std::move(tmp_shapes);
-    }
-    update(); // Refresh widget canvas
-    return result;
 }
 
 void DrawingCanvas::logging(const std::string& message) {
