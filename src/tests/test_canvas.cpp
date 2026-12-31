@@ -47,8 +47,9 @@ TEST(DrawingCanvasMouse, SelectRectangleTest) {
 }
 
 int main(int argc, char **argv) {
-    qputenv("QT_QPA_PLATFORM", "offscreen"); // no window needed
-    QApplication app(argc, argv);            // required by any QWidget
+    // better comented qputenv("QT_QPA_PLATFORM", "offscreen"); // no window needed
+    QApplication app(argc, argv);               // required by any QWidget
+    app.setFont(QFont("Arial"));
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

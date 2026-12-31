@@ -34,28 +34,39 @@ CursorManager::CursorManager(const bool debug_flag) {
 void CursorManager::setCursor(const Qt::CursorShape& shape) {
     auto [it, inserted] = m_cursor_map.try_emplace(shape, 1);
     if(inserted) {
-        qDebug() << "override cursor" << shape;
+        #if ENABLE_LOGGING
+            qDebug() << "override cursor" << shape;
+        #endif
         QGuiApplication::setOverrideCursor(shape);
     }
-else
-    qDebug() << "cursor already used" << shape;
+    else {
+        #if ENABLE_LOGGING
+            qDebug() << "cursor already used" << shape;
+        #endif
+    }
 }
 
 void CursorManager::restoreCursor(const Qt::CursorShape& shape) {
     auto it = m_cursor_map.find(shape);
     if (it != m_cursor_map.end()) {
         m_cursor_map.erase(shape);
-        qDebug() << "restore cursor" << shape;
+        #if ENABLE_LOGGING
+            qDebug() << "restore cursor" << shape;
+        #endif
         QGuiApplication::restoreOverrideCursor();
-    } else
-        qDebug() << "cursor not used" << shape;
+    } else {
+        #if ENABLE_LOGGING
+            qDebug() << "cursor not used" << shape;
+        #endif
+    }
 }
 
 void CursorManager::display() {
     // debugging
+    #if ENABLE_LOGGING
     if(!m_debug)
         return;
-    if (m_cursor_map.empty())
+    if (m_cursor_map.empty())        
         qDebug() << "overrided cursors (None)";
     else {
         qDebug() << "----------------";
@@ -63,6 +74,7 @@ void CursorManager::display() {
             qDebug() << "cursor" << entry.first;
         } 
     }
+    #endif
 }
 
 Persistency_Manager::Persistency_Manager(std::list<std::unique_ptr<Shape>>& shapes)
