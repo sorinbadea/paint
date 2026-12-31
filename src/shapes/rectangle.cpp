@@ -92,7 +92,6 @@ bool RectangleShape::contains(const QPointF &point) const {
     t.translate(-c.x(), -c.y());
     const QPointF local = t.inverted().map(point);
     return m_rectangle.contains(local);
-    return m_rectangle.contains(point);
 }
 
 void RectangleShape::addPoint(const QPointF& p) {

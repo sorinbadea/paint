@@ -29,6 +29,13 @@ Group shapes
 Persistency
   - save current work that load it later
 
+Unit tests
+Install GTest:  brew install gtest
+~$ cd src/tests
+~$ cmake .
+~$ make
+run canvas_tests
+
 Remark:
 -some parts of the code were written using Google Gemini AI and Claude
 
@@ -52,4 +59,8 @@ Text
 
 Building project
 ![App Screenshot](./screenshots/screenshot9.png)
+
+Unit tests
+![App Screenshot](./screenshots/screenshot10.png)
+
 

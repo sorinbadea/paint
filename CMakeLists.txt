@@ -21,9 +21,9 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
 add_executable(QtPaint
     src/main.cpp
     src/canvas/drawing_canvas.cpp
+    src/canvas/handlers.cpp
     src/menu.cpp
     src/toolbar.cpp
-    src/handlers.cpp
     src/shapes/shape.cpp
     src/shapes/line.cpp
     src/shapes/rectangle.cpp

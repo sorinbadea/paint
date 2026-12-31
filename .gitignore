@@ -8,3 +8,7 @@ cmake_install.cmake
 .DS_Store
 screenshots/.DS_Store
 build/
+src/tests/.qt
+src/tests/canvas_test_autogen
+src/tests/canvas_test
+src/tests/CTestTestfile.cmake

@@ -16,8 +16,8 @@
 
 typedef struct {
     Shape* shape_selected;
-    bool nb_of_grouped_shapes;
-    bool nb_of_shapes;
+    unsigned nb_of_grouped_shapes;
+    unsigned nb_of_shapes;
     unsigned pen_width;
     ToolMode tool_mode;
     unsigned nb_of_copied_shapes;
